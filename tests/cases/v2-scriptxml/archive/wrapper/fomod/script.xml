@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-16"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig2.0.xsd">
+  <moduleName>Two</moduleName>
+  <moduleDependencies><foseDependency version="1.2"/></moduleDependencies>
+  <optionalFileGroups>
+    <group name="g" type="SelectAtLeastOne">
+      <plugins>
+        <plugin name="p"><description>p</description><files><file source="meshes\m.nif"/></files><conditionFlags><flag name="f">on</flag></conditionFlags><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+      </plugins>
+    </group>
+  </optionalFileGroups>
+  <conditionalFileInstalls><patterns><pattern><dependencies operator="And"><flagDependency flag="f" value="on"/></dependencies><files><file source="meshes\cond.nif" destination="meshes\m.nif" priority="1"/></files></pattern></patterns></conditionalFileInstalls>
+</config>

@@ -1,0 +1,168 @@
+{
+  "variants": [
+    {
+      "name": "unattended"
+    },
+    {
+      "name": "choose b",
+      "dialogChoices": [
+        {
+          "stepId": 1,
+          "groupId": 0,
+          "pluginIds": [
+            0,
+            1
+          ]
+        },
+        {
+          "stepId": 2,
+          "groupId": 0,
+          "pluginIds": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "choose all of zulu",
+      "dialogChoices": [
+        {
+          "stepId": 1,
+          "groupId": 0,
+          "pluginIds": []
+        },
+        {
+          "stepId": 2,
+          "groupId": 1,
+          "pluginIds": [
+            0,
+            1,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "preset b",
+      "preset": [
+        {
+          "name": "b step",
+          "groups": [
+            {
+              "name": "alpha group",
+              "choices": [
+                {
+                  "name": "b option",
+                  "idx": 0
+                }
+              ]
+            },
+            {
+              "name": "Zulu group",
+              "choices": [
+                {
+                  "name": "needs dragonborn",
+                  "idx": "1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "preset empty",
+      "preset": []
+    },
+    {
+      "name": "preselect",
+      "preselect": true,
+      "preset": [
+        {
+          "NAME": "b step",
+          "Groups": [
+            {
+              "name": "alpha group",
+              "choices": [
+                {
+                  "name": "Ärger",
+                  "idx": 2.5
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no plugin path",
+      "pluginPath": null
+    },
+    {
+      "name": "old game, no skse",
+      "gameVersion": "1.5",
+      "extenderVersion": "",
+      "expectedError": "ArgumentException"
+    },
+    {
+      "name": "bad game version",
+      "gameVersion": "abc",
+      "installedPlugins": [
+        "Skyrim.esm",
+        "Dragonborn.esm",
+        "Unofficial.esp"
+      ]
+    },
+    {
+      "name": "prereq missing",
+      "installedPlugins": []
+    },
+    {
+      "name": "preset bad idx",
+      "preset": [
+        {
+          "name": "b step",
+          "groups": [
+            {
+              "name": "alpha group",
+              "choices": [
+                {
+                  "name": "b option",
+                  "idx": "abc"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expectedError": "FormatException"
+    },
+    {
+      "name": "preset not array",
+      "preset": {
+        "name": "x"
+      },
+      "expectedError": "ArgumentException"
+    },
+    {
+      "name": "validate off",
+      "validate": false
+    }
+  ],
+  "stopPatterns": [
+    "(^|/)fomod(/|$)",
+    "[^/]*\\.esp$",
+    "[^/]*\\.esm$",
+    "(^|/)textures(/|$)",
+    "(^|/)meshes(/|$)",
+    "(^|/)skse(/|$)"
+  ],
+  "pluginPath": "Data",
+  "gameVersion": "1.6.1170.0",
+  "extenderVersion": "2.2.3",
+  "installedPlugins": [
+    "Skyrim.esm",
+    "Update.esm",
+    "Dawnguard.esm"
+  ]
+}

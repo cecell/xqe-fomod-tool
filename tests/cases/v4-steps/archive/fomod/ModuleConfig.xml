@@ -1,0 +1,7 @@
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig4.0.xsd">
+  <moduleName>Four</moduleName>
+  <installSteps order="Descending">
+    <installStep name="alpha"><optionalFileGroups><group name="g" type="SelectExactlyOne"><plugins><plugin name="x"><description>x</description><files><file source="x.esp"/></files><conditionFlags><flag name="go">yes</flag></conditionFlags><typeDescriptor><type name="Optional"/></typeDescriptor></plugin><plugin name="y"><description>y</description><conditionFlags><flag name="seen">y</flag></conditionFlags><typeDescriptor><type name="Optional"/></typeDescriptor></plugin></plugins></group></optionalFileGroups></installStep>
+    <installStep name="beta"><visible><flagDependency flag="go" value="yes"/></visible><optionalFileGroups><group name="g2" type="SelectAny"><plugins><plugin name="z"><description>z</description><files><file source="z.esp"/></files><typeDescriptor><type name="Recommended"/></typeDescriptor></plugin></plugins></group></optionalFileGroups></installStep>
+  </installSteps>
+</config>

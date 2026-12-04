@@ -1,0 +1,14 @@
+common_alloc
+common_alloc_alive_count
+common_dealloc
+create_handler
+dispose_default_logger
+dispose_handler
+install
+log_message
+set_default_file_system_callbacks
+set_default_logging_callbacks
+set_file_system_callbacks
+set_logging_callbacks
+test_supported
+validate_fomod

@@ -1,0 +1,19 @@
+{
+  "expectedError": "FormatException",
+  "stopPatterns": [
+    "(^|/)fomod(/|$)",
+    "[^/]*\\.esp$",
+    "[^/]*\\.esm$",
+    "(^|/)textures(/|$)",
+    "(^|/)meshes(/|$)",
+    "(^|/)skse(/|$)"
+  ],
+  "pluginPath": "Data",
+  "gameVersion": "1.6.1170.0",
+  "extenderVersion": "2.2.3",
+  "installedPlugins": [
+    "Skyrim.esm",
+    "Update.esm",
+    "Dawnguard.esm"
+  ]
+}
