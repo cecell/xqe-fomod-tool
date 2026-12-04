@@ -1,0 +1,45 @@
+## errors
+exit 1
+tests/projects/errors/fomod/fomod.json: /extra: error: unknown key (allowed here: $schema, format, info, module, requiredFiles, stepOrder, steps, conditionalFiles)
+tests/projects/errors/fomod/fomod.json: /format: error: missing: set "format": 1
+tests/projects/errors/fomod/fomod.json: /info/categories: error: must be an array
+tests/projects/errors/fomod/fomod.json: /info/other/0/xml: error: must be one well-formed XML element, with nothing around it
+tests/projects/errors/fomod/fomod.json: /info/other/1/xml: error: must be one well-formed XML element, with nothing around it
+tests/projects/errors/fomod/fomod.json: /info/other/2/element: error: isn't a valid XML element name
+tests/projects/errors/fomod/fomod.json: /info/other/3/element: error: isn't a valid XML element name
+tests/projects/errors/fomod/fomod.json: /module/position: error: must be one of Left, Right, RightOfImage (got "Top")
+tests/projects/errors/fomod/fomod.json: /module/colour: error: must be a hex colour like "000000" (RRGGBB)
+tests/projects/errors/fomod/fomod.json: /module/image/height: error: must be a whole number from -2147483648 to 2147483647
+tests/projects/errors/fomod/fomod.json: /requiredFiles/0: error: give exactly one of "file" or "folder" (the source path in the mod)
+tests/projects/errors/fomod/fomod.json: /requiredFiles/1: error: give exactly one of "file" or "folder" (the source path in the mod)
+tests/projects/errors/fomod/fomod.json: /requiredFiles/2/priority: error: must be a whole number from -2147483648 to 2147483647
+tests/projects/errors/fomod/fomod.json: /requiredFiles/3/priority: error: must be a whole number from -2147483648 to 2147483647
+tests/projects/errors/fomod/fomod.json: /stepOrder: error: must be one of Ascending, Descending, Explicit (got "Random")
+tests/projects/errors/fomod/fomod.json: /steps/0/groups: error: a step needs at least one group
+tests/projects/errors/fomod/fomod.json: /steps/1/name: error: missing: the step's title
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/0/type: error: missing: one of SelectAtLeastOne, SelectAtMostOne, SelectExactlyOne, SelectAll, SelectAny
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/1/type: error: must be one of SelectAtLeastOne, SelectAtMostOne, SelectExactlyOne, SelectAll, SelectAny (got "selectany")
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/1/options: error: a group needs at least one option
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/0/nmae: error: unknown key (allowed here: name, type, description, image, files, flags)
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/0/name: error: missing: the option's label
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/1/type: error: must be one of Required, Optional, Recommended, NotUsable, CouldBeUsable (got "Maybe")
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/2/type/patterns: error: needs at least one pattern (or use a plain type name)
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/3/type/default: error: missing: the type when no pattern matches
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/3/type/patterns/0/when/state: error: must be one of Active, Inactive, Missing (got "Enabled")
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/3/type/patterns/0/type: error: missing: one of Required, Optional, Recommended, NotUsable, CouldBeUsable
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/4/flags/0/value: error: missing: the value the flag is set to when this option is chosen
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/4/flags/1/name: error: missing: the flag's name
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/0/value: error: missing: the value to compare with ("" = the flag isn't set)
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/1/gameVersion: error: must be a string
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/2: error: isn't a condition: a condition is one of {"all": [...]}, {"any": [...]}, {"plugin": "x.esp", "state": "Active"}, {"flag": "name", "value": "text"}, or {"gameVersion"|"skseVersion"|"f4seVersion"|"foseVersion"|"nvseVersion"|"fommVersion": "1.2.3"}
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/3: error: must be an object: a condition is one of {"all": [...]}, {"any": [...]}, {"plugin": "x.esp", "state": "Active"}, {"flag": "name", "value": "text"}, or {"gameVersion"|"skseVersion"|"f4seVersion"|"foseVersion"|"nvseVersion"|"fommVersion": "1.2.3"}
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/4/any: error: must be an array
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/6/name: error: holds a character XML can't contain (U+0001)
+tests/projects/errors/fomod/fomod.json: /conditionalFiles/0/files: error: must list at least one file or folder
+tests/projects/errors/fomod/fomod.json: /conditionalFiles/1/when: error: missing: the condition that installs these files
+37 error(s) in tests/projects/errors/fomod/fomod.json; nothing was written
+## example
+exit 0
+dry run, nothing written (would write fomod/ModuleConfig.xml, fomod/info.xml)
+tests/projects/example: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+0 error(s), 0 warning(s), 0 note(s)

@@ -4,7 +4,8 @@
 //
 //   fomod-test --lib <ModInstaller.Native.dll|.so> --data tests/data
 //              [--cases <dir of synthetic cases>] [--record <out.jsonl>]
-//              [--expect <reference.jsonl>] [--filter <text>]
+//              [--expect <reference.jsonl>] [--filter <text>] [--ignore-read-sizes]
+//              [--script-overrides <dir>]
 //
 // The UI callbacks behave like test/ModInstaller.Native.Tests/Utils/ModInstallerWrapper.cs.
 // --record writes every callback payload and result per test. --expect compares each test's
@@ -13,6 +14,9 @@
 // errors by their exception type chain (the .NET build reports resource keys and stack
 // traces, which this build cannot reproduce). A test missing from either side fails. On
 // Linux, '\' and '/' are treated alike (the reference is recorded on Windows).
+// --ignore-read-sizes leaves the sizes of file reads out of the comparison
+// (scripts/check-roundtrip.ps1 runs rebuilt scripts, which differ in size from the originals).
+// --script-overrides <dir>: an archive file X installs with <dir>/X.xml as its fomod/ModuleConfig.xml.
 #include "archive.hpp"
 #include "dotnet.hpp"
 #include "json.hpp"
@@ -48,6 +52,31 @@ using namespace ModInstaller::Native;
 
 namespace
 {
+    bool g_ignoreReadSizes = false;
+    std::filesystem::path g_scriptOverrides; // --script-overrides: <archive file name>.xml replaces its fomod/ModuleConfig.xml
+
+    // With --script-overrides, an archive file X gets the script <overrides>/X.xml in place of its
+    // fomod/ModuleConfig.xml (same entry, same place in the listing).
+    void OverrideScript(tools::ModArchive &archive, const std::filesystem::path &archivePath)
+    {
+        std::error_code ec;
+        if (g_scriptOverrides.empty() || std::filesystem::is_directory(archivePath, ec)) return;
+        const auto file = g_scriptOverrides / std::filesystem::path(archivePath.filename().native() + std::filesystem::path(".xml").native());
+        if (!std::filesystem::exists(file, ec)) return;
+        auto bytes = tools::ReadFile(file);
+        if (!bytes) throw std::runtime_error("cannot read " + file.string());
+        for (const auto &e : archive.Entries())
+        {
+            const auto dir = path::GetFileName(path::GetDirectoryName(nstr(e.name)));
+            if (!e.isDirectory && dir && EqualsIgnoreCase(*dir, u"fomod") && EqualsIgnoreCase(path::GetFileName(uview(e.name)), u"ModuleConfig.xml"))
+            {
+                archive.Put(e.name, std::move(*bytes));
+                return;
+            }
+        }
+        throw std::runtime_error("no fomod/ModuleConfig.xml in " + archivePath.string() + " to override");
+    }
+
     // ---- library ----------------------------------------------------------------------
     struct Lib
     {
@@ -564,6 +593,7 @@ namespace
         TakeLogs();
         // Heap-allocated: after a timeout they are leaked, since the library may still call back.
         auto archivePtr = std::make_unique<tools::ModArchive>(tools::ModArchive::Open(tc.archive));
+        OverrideScript(*archivePtr, tc.archive);
         auto harnessPtr = std::make_unique<Harness>();
         const tools::ModArchive &archive = *archivePtr;
         Harness &harness = *harnessPtr;
@@ -770,6 +800,11 @@ namespace
                     // a returned buffer is logged as (address, length)
                     static const std::regex address(R"(Result: \([0-9A-Fa-fx]+, )");
                     m = std::regex_replace(m, address, "Result: (<address>, ");
+                    if (g_ignoreReadSizes)
+                    {
+                        static const std::regex size(R"(Result: \(<address>, [0-9]+\))");
+                        m = std::regex_replace(m, size, "Result: (<address>, <size>)");
+                    }
                     if constexpr (path::DirectorySeparatorChar != u'\\') std::replace(m.begin(), m.end(), '\\', '/');
                     lines.push_back(std::to_string(l["level"].get<int>()) + " " + m);
                 }
@@ -918,6 +953,8 @@ int main(int argc, char **argv)
         else if (a == "--record" && i + 1 < argc) recordPath = argv[++i];
         else if (a == "--expect" && i + 1 < argc) expectPath = argv[++i];
         else if (a == "--filter" && i + 1 < argc) filter = argv[++i];
+        else if (a == "--ignore-read-sizes") g_ignoreReadSizes = true;
+        else if (a == "--script-overrides" && i + 1 < argc) g_scriptOverrides = std::filesystem::u8path(argv[++i]);
         else
         {
             std::cerr << "usage: fomod-test --lib <library> --data <tests/data> [--cases <dir>] [--record <file>] [--expect <file>] [--filter <text>]\n";

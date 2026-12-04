@@ -12,6 +12,7 @@
 #include <vector>
 
 struct _xmlDoc; // libxml2
+struct _xmlNode;
 
 namespace fomod
 {
@@ -305,6 +306,15 @@ namespace fomod
         // entity references kept, no error output. Null when not well-formed. Free with xmlFreeDoc.
         // Each element's _private holds its line number (also past 65535).
         ::_xmlDoc *ParseForInspection(const ustr &text);
+
+        // Parses the way LoadScript reads a script, without the schema: entities expanded, DTD
+        // attribute defaults applied, xml:* attributes taken off (xml:space kept for
+        // ElementValue). Throws NetException (System.Xml.XmlException) when not well-formed.
+        // Free with xmlFreeDoc.
+        ::_xmlDoc *ParseAsLoaded(const ustr &text);
+
+        // XElement.Value of an element of a document from ParseAsLoaded.
+        ustr ElementValue(const ::_xmlNode *el);
 
         // Pretty-prints the document (xmllint --format). Throws on malformed XML.
         std::string FormatDocument(const ustr &text, int indent);

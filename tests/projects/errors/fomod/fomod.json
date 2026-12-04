@@ -1,0 +1,27 @@
+{
+  // every kind of mistake build reports
+  "info": {"name": "Errors", "categories": "Armour",
+           "other": [{"xml": "<?xml version=\"1.0\"?><a/>"}, {"xml": "<a/><b/>"}, {"element": "xmlThing"}, {"element": "Ärger"}]},
+  "module": {"name": "Errors", "position": "Top", "colour": "red", "image": {"height": 1.5}},
+  "requiredFiles": [{"file": "a.esp", "folder": "b"}, {"destination": "x"}, {"file": "c.esp", "priority": "high"}, {"file": "d.esp", "priority": 18446744073709551615}],
+  "stepOrder": "Random",
+  "steps": [
+    {"name": "Empty step", "groups": []},
+    {"groups": [
+      {"name": "No type", "options": [{"name": "o"}]},
+      {"name": "Bad type", "type": "selectany", "options": []},
+      {"name": "Options", "type": "SelectAny", "options": [
+        {"nmae": "typo"},
+        {"name": "Bad option type", "type": "Maybe"},
+        {"name": "Patterns", "type": {"default": "Optional", "patterns": []}},
+        {"name": "Pattern errors", "type": {"patterns": [{"when": {"plugin": "x.esp", "state": "Enabled"}}]}},
+        {"name": "Flags", "flags": [{"name": "f"}, {"value": "v"}]},
+        {"name": "Conditions", "type": {"default": "Optional", "patterns": [
+          {"when": {"all": [{"flag": "f"}, {"gameVersion": 1.6}, {"skse": "2.0"}, {}, {"any": "x"}]}, "type": "Required"}]}},
+        {"name": "Control character \u0001"}
+      ]}
+    ]}
+  ],
+  "conditionalFiles": [{"when": {"flag": "f", "value": "on"}, "files": []}, {"files": [{"file": "z"}]}],
+  "extra": true
+}
