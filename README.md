@@ -17,14 +17,14 @@ or .NET is needed to build or use it.
 ```
 scripts\build-windows.cmd        # Windows: build + test
 scripts/build-linux.sh           # Linux / WSL: build + test
-pwsh scripts/release.ps1         # both platforms, packaged into dist/<version>/
 ```
 
 ## Documentation
 
 | doc | covers |
 |---|---|
-| [docs/building.md](docs/building.md) | toolchain, vcpkg, build scripts, release packaging |
+| [docs/building.md](docs/building.md) | toolchain, vcpkg, build scripts, CI |
+| [docs/releasing.md](docs/releasing.md) | cutting a release: GitHub and the two Nexus Mods files |
 | [docs/fomod-tool.md](docs/fomod-tool.md) | `validate`, `lint`, `format`, and every diagnostic code |
 | [docs/abi.md](docs/abi.md) | the C ABI, its memory contract, `validate_fomod` |
 | [docs/testing.md](docs/testing.md) | the test runner, test data, comparing against the .NET build |

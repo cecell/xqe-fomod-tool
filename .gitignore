@@ -3,3 +3,4 @@ dist/
 tools/casegen/bin/
 tools/casegen/obj/
 *.log
+.claude/
