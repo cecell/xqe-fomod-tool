@@ -4,7 +4,7 @@
 # exports in src/exports.txt, and no runtime dependencies beyond the operating system.
 #
 # The comparison against the .NET build (tests/compare_records.py) needs a .NET reference
-# build and runs locally (docs/testing.md).
+# build and runs locally.
 
 name: Build
 

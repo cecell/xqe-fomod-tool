@@ -4,8 +4,14 @@
 #                                          GitHub release, upload to Nexus Mods (mod 201758)
 #   Actions > Release > Run workflow       the same, stopping before anything is published
 #
-# The tag must match the version in CMakeLists.txt, and release_notes/<version>.md must exist. Its
-# first line and "## " sections become the Nexus changelog. A retry skips what already exists.
+# The tag must match the version in CMakeLists.txt and must be annotated: its message is the release
+# notes (Markdown: "# title", a one-sentence summary line, then "## " sections with bullets). The summary
+# becomes the Nexus file note; the summary and "## " sections become the Nexus changelog. Keep the "#"
+# lines with --cleanup=verbatim:
+#
+#   git tag -a v1.0 --cleanup=verbatim -F notes.md
+#
+# A manual run uses placeholder notes. A retry skips what already exists.
 #
 # Windows and Linux are built on their own runners and are two separate files on the Nexus page
 # ("xQE FOMOD Tool (Windows)", "xQE FOMOD Tool (Linux)"), each with its own version history; the
@@ -42,20 +48,35 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Check the version and the release notes
+      - name: Check the version and get the release notes
         id: version
         shell: pwsh
         run: |
           $m = Select-String -Path CMakeLists.txt -Pattern 'project\(xqe_fomod_tool VERSION ([0-9.]+)'
           if (-not $m) { throw 'No version in CMakeLists.txt' }
           $version = $m.Matches[0].Groups[1].Value
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
-            throw "Tag $env:GITHUB_REF_NAME doesn't match version $version in CMakeLists.txt"
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tag = $env:GITHUB_REF_NAME
+            if ($tag -ne "v$version") { throw "Tag $tag doesn't match version $version in CMakeLists.txt" }
+            # The checkout may hold the tag as a lightweight ref; fetch the tag object itself.
+            git fetch --force --no-tags origin "refs/tags/${tag}:refs/tags/${tag}"
+            if ((git cat-file -t $tag) -ne 'tag') { throw "Tag $tag is not annotated: its message is the release notes" }
+            $notes = (git tag -l --format='%(contents)' $tag) -join "`n"
+            $notes = ($notes -replace '(?s)\n?-----BEGIN [A-Z ]*SIGNATURE-----.*$', '').Trim()
+            if (-not $notes) { throw "Tag $tag has an empty message" }
+          } else {
+            $notes = "# xQE FOMOD Tool $version (rehearsal)`n`nRehearsal build from commit $env:GITHUB_SHA, not released."
           }
-          if (-not (Test-Path "release_notes/$version.md")) { throw "release_notes/$version.md is missing" }
+          [IO.File]::WriteAllText("$PWD/release-notes.md", $notes + "`n")
           $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
           "version=$version" >> $env:GITHUB_OUTPUT
           "baseline=$baseline" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: notes
+          if-no-files-found: error
+          path: release-notes.md
 
   windows:
     needs: version
@@ -157,6 +178,10 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - uses: actions/download-artifact@v5
+        with:
+          name: notes
+
       - name: Hash
         shell: pwsh
         run: |
@@ -230,7 +255,7 @@ jobs:
       - name: Write the release notes
         shell: pwsh
         run: |
-          $notes = Get-Content -Raw "release_notes/$env:VERSION.md"
+          $notes = Get-Content -Raw release-notes.md
           $verify = "## Verification`n`n"
           if (Test-Path vt-report.md) { $verify += (Get-Content -Raw vt-report.md) + "`n`n" }
           $verify += "Built by GitHub Actions from commit $env:GITHUB_SHA ([run](https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID)), and attached here unchanged.`n"
