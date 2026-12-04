@@ -1,0 +1,25 @@
+{
+  "variants": [
+    {
+      "name": "validate",
+      "deviation": "libxml2 limits element nesting to 2048 levels; .NET has no limit",
+      "expectedError": "XmlException"
+    },
+    {
+      "name": "no validate",
+      "validate": false,
+      "deviation": "libxml2 limits element nesting to 2048 levels; .NET has no limit",
+      "expectedError": "XmlException"
+    }
+  ],
+  "stopPatterns": [
+    "(^|/)fomod(/|$)",
+    "[^/]*\\.esp$"
+  ],
+  "pluginPath": "Data",
+  "gameVersion": "1.6.1170.0",
+  "extenderVersion": "2.2.3",
+  "installedPlugins": [
+    "Skyrim.esm"
+  ]
+}

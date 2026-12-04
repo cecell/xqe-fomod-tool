@@ -1,0 +1,11 @@
+# Probes where this build deliberately differs from the .NET reference build. Each line is
+# the output expected from this build instead of the reference line; the reason is above it.
+
+# .NET throws out of the select callback and the host process terminates (0xC0000409).
+# Here a selection that cannot be read fails the install with that error.
+dialog_select_bad_json: done=1 updates=1 result=ERR:System.AggregateException: One or more errors occurred. (Failed to deserialize! Caller: StartDialogSelectCallback, Type: System.Int32[]; Json: [1e3];)\n ---> BUTR.NativeAOT.Shared.JsonDeserializationException: Failed to deserialize! Caller: StartDialogSelectCallback, Type: System.Int32[]; Json: [1e3];\n ---> System.Text.Json.JsonException: The JSON value could not be converted to System.Int32.\n ---> System.InvalidOperationException: The JSON value could not be converted to System.Int32.\n   --- End of inner exception stack trace ---\n   --- End of inner exception stack trace ---\n   --- End of inner exception stack trace --- alive=+4
+dialog_select_null_json: done=1 updates=1 result=ERR:System.AggregateException: One or more errors occurred. (Failed to deserialize! Caller: StartDialogSelectCallback, Type: System.Int32[]; Json: ;)\n ---> BUTR.NativeAOT.Shared.JsonDeserializationException: Failed to deserialize! Caller: StartDialogSelectCallback, Type: System.Int32[]; Json: ;\n ---> System.Text.Json.JsonException: [json.exception.parse_error.101] parse error at line 1, column 1: attempting to parse an empty input; check that your input string or stream contains the expected JSON\n ---> System.Text.Json.JsonReaderException: [json.exception.parse_error.101] parse error at line 1, column 1: attempting to parse an empty input; check that your input string or stream contains the expected JSON\n   --- End of inner exception stack trace ---\n   --- End of inner exception stack trace ---\n   --- End of inner exception stack trace --- alive=+3
+
+# .NET completes its TaskCompletionSource a second time and the host process terminates.
+# Here a second cancel is ignored.
+dialog_cancel_twice: done=1 result=OK:<null> alive=+3

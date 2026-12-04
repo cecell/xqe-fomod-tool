@@ -1,0 +1,139 @@
+# Builds ModInstaller.Native, fomod-tool and the test tools on Windows (the same MSVC toolset as
+# local builds) and on Linux (GCC, Ubuntu 24.04), and checks on both:
+#   - the install suite (fomod-installer's own cases and tests/cases) against the .NET reference
+#     build's recorded behaviour, callback by callback (tests/reference/records.jsonl);
+#   - the C ABI edge-case probes against the same reference (tests/reference/abi-probes.txt);
+#   - fomod-tool's validator reports (tests/reference/validator.txt);
+#   - the shipped binaries: exactly the exports in src/exports.txt, no runtime dependencies
+#     beyond the operating system.
+# The references are recorded locally from the .NET build; no .NET is needed here.
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    env:
+      MSVC_TOOLSET: "14.44"
+      VCPKG_ROOT: ${{ github.workspace }}\vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the vcpkg baseline
+        id: vcpkg
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          "baseline=$baseline" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/checkout@v5
+        with:
+          repository: microsoft/vcpkg
+          ref: ${{ steps.vcpkg.outputs.baseline }}
+          path: vcpkg
+
+      - uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-windows-${{ steps.vcpkg.outputs.baseline }}-${{ hashFiles('vcpkg.json') }}
+
+      - name: Build and test
+        shell: cmd
+        run: |
+          if not exist vcpkg-cache mkdir vcpkg-cache
+          call vcpkg\bootstrap-vcpkg.bat -disableMetrics || exit /b 1
+          scripts\build-windows.cmd
+
+      - name: Check the binaries
+        shell: pwsh
+        run: scripts/check-binaries.ps1
+
+      - name: ABI probes
+        shell: pwsh
+        run: scripts/run-abi-probes.ps1
+
+      - name: Validator reports
+        shell: pwsh
+        run: scripts/check-validator.ps1
+
+      - name: Smoke-test fomod-tool
+        shell: cmd
+        run: |
+          build\windows-release\fomod-tool.exe validate tests\data\Data\FomodComplianceTests.zip || exit /b 1
+          build\windows-release\fomod-tool.exe validate tests\cases\fail-schema\archive --no-lint
+          if not errorlevel 1 exit /b 1
+          exit /b 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xqe-fomod-tool-windows
+          path: |
+            build/windows-release/ModInstaller.Native.dll
+            build/windows-release/ModInstaller.Native.lib
+            build/windows-release/fomod-tool.exe
+
+  linux:
+    runs-on: ubuntu-24.04
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
+      FOMOD_LINUX_BUILD_DIR: ${{ github.workspace }}/build/linux-release
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the vcpkg baseline
+        id: vcpkg
+        run: echo "baseline=$(jq -r '."builtin-baseline"' vcpkg.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        with:
+          repository: microsoft/vcpkg
+          ref: ${{ steps.vcpkg.outputs.baseline }}
+          path: vcpkg
+
+      - uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-linux-${{ steps.vcpkg.outputs.baseline }}-${{ hashFiles('vcpkg.json') }}
+
+      - name: Install build tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build pkg-config zip unzip
+
+      - name: Build and test
+        run: |
+          mkdir -p vcpkg-cache
+          vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          scripts/build-linux.sh
+
+      - name: Check the binaries
+        run: scripts/check-binaries.sh
+
+      - name: ABI probes
+        shell: pwsh
+        run: scripts/run-abi-probes.ps1
+
+      - name: Validator reports
+        shell: pwsh
+        run: scripts/check-validator.ps1
+
+      - name: Smoke-test fomod-tool
+        run: |
+          build/linux-release/fomod-tool validate tests/data/Data/FomodComplianceTests.zip
+          if build/linux-release/fomod-tool validate tests/cases/fail-schema/archive --no-lint; then exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xqe-fomod-tool-linux
+          path: |
+            build/linux-release/ModInstaller.Native.so
+            build/linux-release/fomod-tool

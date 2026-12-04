@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!DOCTYPE config [<!ATTLIST plugins order CDATA "Descending"><!ATTLIST moduleName position CDATA "Right"><!ATTLIST file destination CDATA "dtd-dest.txt">]>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd"><moduleName>T</moduleName><requiredInstallFiles><file source="a.txt"/></requiredInstallFiles><installSteps order="Explicit"><installStep name="s"><optionalFileGroups order="Explicit"><group name="g" type="SelectAny"><plugins>
+<plugin name="b"><description>d</description><conditionFlags><flag name="f">X</flag></conditionFlags><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+<plugin name="a"><description>d</description><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+</plugins></group></optionalFileGroups></installStep></installSteps></config>

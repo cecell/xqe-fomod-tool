@@ -1,0 +1,22 @@
+{
+  "variants": [
+    {
+      "name": "validate",
+      "expectedError": "XmlException"
+    },
+    {
+      "name": "no validate",
+      "validate": false
+    }
+  ],
+  "stopPatterns": [
+    "(^|/)fomod(/|$)",
+    "[^/]*\\.esp$"
+  ],
+  "pluginPath": "Data",
+  "gameVersion": "1.6.1170.0",
+  "extenderVersion": "2.2.3",
+  "installedPlugins": [
+    "Skyrim.esm"
+  ]
+}

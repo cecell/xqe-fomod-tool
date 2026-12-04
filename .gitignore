@@ -1,0 +1,11 @@
+build/
+dist/
+tools/casegen/bin/
+tools/casegen/obj/
+*.log
+.claude/
+# Documents are never published: only README.md (and the GitHub wiki).
+docs/
+release_notes/
+*.md
+!/README.md

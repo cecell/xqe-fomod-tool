@@ -1,0 +1,7 @@
+*.sh text eol=lf
+*.cmd text eol=crlf
+# test inputs and schemas are byte-exact (line endings and encodings are part of what is tested)
+tests/cases/** -text
+tests/data/** -text
+schemas/** -text
+tests/reference/** -text

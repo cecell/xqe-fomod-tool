@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="XmlScript3.0.xsd">
+  <moduleName colour="FF8800" position="RightOfImage">Three</moduleName>
+  <moduleImage path="fomod\shot.jpg" showFade="false" height="120"/>
+  <moduleDependencies operator="Or"><falloutDependency version="0.1"/><fommDependency version="99.0"/></moduleDependencies>
+  <optionalFileGroups order="Descending">
+    <group name="a" type="SelectAll"><plugins order="Descending"><plugin name="a1"><description>a1</description><files><folder source="data"/></files><typeDescriptor><type name="Required"/></typeDescriptor></plugin><plugin name="a2"><description>a2</description><conditionFlags><flag name="seen">a2</flag></conditionFlags><typeDescriptor><type name="CouldBeUsable"/></typeDescriptor></plugin></plugins></group>
+    <group name="b" type="SelectAtMostOne"><plugins><plugin name="b1"><description>b1</description><conditionFlags><flag name="seen">b1</flag></conditionFlags><typeDescriptor><type name="Recommended"/></typeDescriptor></plugin><plugin name="b2"><description>b2</description><conditionFlags><flag name="seen">b2</flag></conditionFlags><typeDescriptor><type name="Recommended"/></typeDescriptor></plugin></plugins></group>
+  </optionalFileGroups>
+</config>

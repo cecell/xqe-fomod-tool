@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig1.0.xsd">
+  <moduleName>Version One</moduleName>
+  <moduleDependancies>
+    <falloutDependancy version="1.0"/>
+    <fileDependancy file="Skyrim.ESM"/>
+  </moduleDependancies>
+  <requiredInstallFiles><file source="readme.txt"/></requiredInstallFiles>
+  <optionalFileGroups>
+    <group name="Zeta" type="SelectAny">
+      <plugins>
+        <plugin name="zz"><description>zz</description><files><file source="z.esp"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+        <plugin name="aa"><description>aa</description><files><file source="a.esp"/></files>
+          <typeDescriptor><dependancyType><defaultType name="NotUsable"/><patterns><pattern><dependancies operator="Or"><dependancy file="Dawnguard.esm" state="Active"/><dependancy file="x.esp" state="Inactive"/></dependancies><type name="Recommended"/></pattern></patterns></dependancyType></typeDescriptor></plugin>
+      </plugins>
+    </group>
+    <group name="Alpha" type="SelectExactlyOne">
+      <plugins>
+        <plugin name="one"><description>one</description><files><file source="one.esp"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+      </plugins>
+    </group>
+  </optionalFileGroups>
+</config>
