@@ -1,10 +1,12 @@
-# Builds ModInstaller.Native, fomod-tool and fomod-test on Windows (the same MSVC toolset as
-# local builds) and on Linux (GCC, Ubuntu 24.04), runs the test suite (fomod-installer's own
-# install expectations and the synthetic cases), and checks the shipped binaries: exactly the
-# exports in src/exports.txt, and no runtime dependencies beyond the operating system.
-#
-# The comparison against the .NET build (tests/compare_records.py) needs a .NET reference
-# build and runs locally.
+# Builds ModInstaller.Native, fomod-tool and the test tools on Windows (the same MSVC toolset as
+# local builds) and on Linux (GCC, Ubuntu 24.04), and checks on both:
+#   - the install suite (fomod-installer's own cases and tests/cases) against the .NET reference
+#     build's recorded behaviour, callback by callback (tests/reference/records.jsonl);
+#   - the C ABI edge-case probes against the same reference (tests/reference/abi-probes.txt);
+#   - fomod-tool's validator reports (tests/reference/validator.txt);
+#   - the shipped binaries: exactly the exports in src/exports.txt, no runtime dependencies
+#     beyond the operating system.
+# The references are recorded locally from the .NET build; no .NET is needed here.
 
 name: Build
 
@@ -55,6 +57,14 @@ jobs:
       - name: Check the binaries
         shell: pwsh
         run: scripts/check-binaries.ps1
+
+      - name: ABI probes
+        shell: pwsh
+        run: scripts/run-abi-probes.ps1
+
+      - name: Validator reports
+        shell: pwsh
+        run: scripts/check-validator.ps1
 
       - name: Smoke-test fomod-tool
         shell: cmd
@@ -108,6 +118,14 @@ jobs:
 
       - name: Check the binaries
         run: scripts/check-binaries.sh
+
+      - name: ABI probes
+        shell: pwsh
+        run: scripts/run-abi-probes.ps1
+
+      - name: Validator reports
+        shell: pwsh
+        run: scripts/check-validator.ps1
 
       - name: Smoke-test fomod-tool
         run: |

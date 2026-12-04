@@ -1,0 +1,211 @@
+## basic-install
+exit 0
+tests/cases/basic-install/archive: no installer script
+tests/cases/basic-install/archive: info FOMOD000: No installer script; the archive will be installed as-is.
+0 error(s), 0 warning(s), 1 note(s)
+## basic-no-stops
+exit 0
+tests/cases/basic-no-stops/archive: no installer script
+tests/cases/basic-no-stops/archive: info FOMOD000: No installer script; the archive will be installed as-is.
+0 error(s), 0 warning(s), 1 note(s)
+## deep-nesting-300
+exit 0
+tests/cases/deep-nesting-300/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+0 error(s), 0 warning(s), 0 note(s)
+## deep-nesting-3000
+exit 1
+tests/cases/deep-nesting-3000/archive: script fomod/ModuleConfig.xml, does NOT load in the installer
+tests/cases/deep-nesting-3000/archive:fomod/ModuleConfig.xml:4:59398: error FOMOD010: Excessive depth in document: 2048, use XML_PARSE_HUGE option
+tests/cases/deep-nesting-3000/archive:fomod/ModuleConfig.xml: info FOMOD015: The installer cannot load this script: System.Xml.XmlException: Excessive depth in document: 2048, use XML_PARSE_HUGE option (Line 4, Pos 59398)
+1 error(s), 0 warning(s), 1 note(s)
+## dtd
+exit 1
+tests/cases/dtd/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/dtd/archive:fomod/ModuleConfig.xml: warning FOMOD011: The document has a DOCTYPE. The installer rejects DTDs when validation is enabled.
+tests/cases/dtd/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.
+1 error(s), 1 warning(s), 0 note(s)
+## dtd-attlist-defaults
+exit 1
+tests/cases/dtd-attlist-defaults/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/dtd-attlist-defaults/archive:fomod/ModuleConfig.xml: warning FOMOD011: The document has a DOCTYPE. The installer rejects DTDs when validation is enabled.
+tests/cases/dtd-attlist-defaults/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.
+tests/cases/dtd-attlist-defaults/archive:fomod/ModuleConfig.xml:4: info FOMOD031: Flag 'f' is set but never tested.
+1 error(s), 1 warning(s), 1 note(s)
+## enc-decl-bogus-single-quoted
+exit 1
+tests/cases/enc-decl-bogus-single-quoted/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/enc-decl-bogus-single-quoted/archive:fomod/ModuleConfig.xml:1:1: warning FOMOD017: The XML declaration says encoding="bogus" but the content is decoded as UTF-8 (no byte order mark). The installer ignores the declaration; other tools may not.
+tests/cases/enc-decl-bogus-single-quoted/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: System does not support 'bogus' encoding. Line 1, position 31.
+ ---> System.ArgumentException: 'bogus' is not a supported encoding name. For information on defining a custom encoding, see the documentation for the Encoding.RegisterProvider method. (Parameter 'name')
+   --- End of inner exception stack trace ---
+1 error(s), 1 warning(s), 0 note(s)
+## enc-decl-single-quoted
+exit 1
+tests/cases/enc-decl-single-quoted/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/enc-decl-single-quoted/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 39.
+1 error(s), 0 warning(s), 0 note(s)
+## enc-decl-spaced
+exit 1
+tests/cases/enc-decl-spaced/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/enc-decl-spaced/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 41.
+1 error(s), 0 warning(s), 0 note(s)
+## enc-utf16
+exit 0
+tests/cases/enc-utf16/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+0 error(s), 0 warning(s), 0 note(s)
+## enc-windows1252
+exit 0
+tests/cases/enc-windows1252/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+tests/cases/enc-windows1252/archive:fomod/ModuleConfig.xml: warning FOMOD016: The file is not valid UTF-8 and has no byte order mark. The installer decodes it as UTF-8, so non-ASCII characters (often Windows-1252 text) become U+FFFD replacement characters. Re-save it as UTF-8.
+tests/cases/enc-windows1252/archive:fomod/ModuleConfig.xml:1:1: warning FOMOD017: The XML declaration says encoding="windows-1252" but the content is decoded as UTF-8 (no byte order mark). The installer ignores the declaration; other tools may not.
+0 error(s), 2 warning(s), 0 note(s)
+## entity-expansion-12m
+exit 1
+tests/cases/entity-expansion-12m/archive: script fomod/ModuleConfig.xml, does NOT load in the installer
+tests/cases/entity-expansion-12m/archive:fomod/ModuleConfig.xml: error FOMOD010: The input document has exceeded a limit set by MaxCharactersFromEntities. The installer rejects the script.
+tests/cases/entity-expansion-12m/archive:fomod/ModuleConfig.xml: info FOMOD015: The installer cannot load this script: System.Xml.XmlException: For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.
+1 error(s), 0 warning(s), 1 note(s)
+## entity-expansion-200k
+exit 1
+tests/cases/entity-expansion-200k/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/entity-expansion-200k/archive:fomod/ModuleConfig.xml: warning FOMOD011: The document has a DOCTYPE. The installer rejects DTDs when validation is enabled.
+tests/cases/entity-expansion-200k/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.
+1 error(s), 1 warning(s), 0 note(s)
+## entity-expansion-2m
+exit 1
+tests/cases/entity-expansion-2m/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/entity-expansion-2m/archive:fomod/ModuleConfig.xml: warning FOMOD011: The document has a DOCTYPE. The installer rejects DTDs when validation is enabled.
+tests/cases/entity-expansion-2m/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.
+1 error(s), 1 warning(s), 0 note(s)
+## fail-malformed
+exit 1
+tests/cases/fail-malformed/archive: script fomod/ModuleConfig.xml, does NOT load in the installer
+tests/cases/fail-malformed/archive:fomod/ModuleConfig.xml:3:26: error FOMOD010: Opening and ending tag mismatch: moduleName line 3 and moduleNam
+tests/cases/fail-malformed/archive:fomod/ModuleConfig.xml: info FOMOD015: The installer cannot load this script: System.Xml.XmlException: Opening and ending tag mismatch: moduleName line 3 and moduleNam (Line 3, Pos 26)
+1 error(s), 0 warning(s), 1 note(s)
+## fail-no-schema-location
+exit 1
+tests/cases/fail-no-schema-location/archive: script fomod/ModuleConfig.xml, does NOT load in the installer
+tests/cases/fail-no-schema-location/archive:fomod/ModuleConfig.xml:1:1: error FOMOD012: <config> has no xsi:noNamespaceSchemaLocation, so the installer cannot tell the script version (add e.g. xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd").
+tests/cases/fail-no-schema-location/archive:fomod/ModuleConfig.xml: info FOMOD015: The installer cannot load this script: System.NullReferenceException: Object reference not set to an instance of an object.
+tests/cases/fail-no-schema-location/archive:fomod/ModuleConfig.xml:1:1: info LINT004: No XML declaration (<?xml version="1.0" encoding="UTF-8"?>).
+1 error(s), 0 warning(s), 2 note(s)
+## fail-numeric-boolean
+exit 1
+tests/cases/fail-numeric-boolean/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/fail-numeric-boolean/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.FormatException: String '1' was not recognized as a valid Boolean.
+tests/cases/fail-numeric-boolean/archive:fomod/ModuleConfig.xml:3: error FOMOD034: alwaysInstall="1" passes the schema, but the installer only accepts true/false and fails to load the script.
+2 error(s), 0 warning(s), 0 note(s)
+## fail-schema
+exit 1
+tests/cases/fail-schema/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/fail-schema/archive:fomod/ModuleConfig.xml:3: error FOMOD014: Element 'bogus': This element is not expected. Expected is one of ( moduleImage, moduleDependencies, requiredInstallFiles, installSteps, conditionalFileInstalls ).
+tests/cases/fail-schema/archive:fomod/ModuleConfig.xml: info FOMOD015: The installer cannot load this script: System.Xml.XmlException: Invalid XML: Element 'bogus': This element is not expected. Expected is one of ( moduleImage, moduleDependencies, requiredInstallFiles, installSteps, conditionalFileInstalls ). (Line 3, Pos 0)
+1 error(s), 0 warning(s), 1 note(s)
+## fail-version
+exit 1
+tests/cases/fail-version/archive: script fomod/ModuleConfig.xml (XmlScript 6.0), does NOT load in the installer
+tests/cases/fail-version/archive:fomod/ModuleConfig.xml: error FOMOD013: Script version 6.0 is not supported (1.0 to 5.0 are).
+tests/cases/fail-version/archive:fomod/ModuleConfig.xml: info FOMOD015: The installer cannot load this script: System.ArgumentNullException: Value cannot be null. (Parameter 'input')
+1 error(s), 0 warning(s), 1 note(s)
+## missing-sources
+exit 1
+tests/cases/missing-sources/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+tests/cases/missing-sources/archive:fomod/ModuleConfig.xml:3: error FOMOD020: Source file 'nope.esp' is not in the archive (looked for 'nope.esp').
+tests/cases/missing-sources/archive:fomod/ModuleConfig.xml:3: error FOMOD021: Source 'dir' is a folder but is listed as <file>; use <folder>.
+tests/cases/missing-sources/archive:fomod/ModuleConfig.xml:3: warning FOMOD022: Folder 'emptydir' is empty or not in the archive; nothing will be installed from it.
+2 error(s), 1 warning(s), 0 note(s)
+## omod-script
+exit 1
+tests/cases/omod-script/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+tests/cases/omod-script/archive:script.txt: error FOMOD003: A root-level 'script.txt' makes the installer try to load it as an XML script, and that fails: System.Xml.XmlException: Start tag expected, '<' not found (Line 1, Pos 1)
+1 error(s), 0 warning(s), 0 note(s)
+## v1-script
+exit 0
+tests/cases/v1-script/archive: script Version One/fomod/ModuleConfig.xml (XmlScript 1.0), loads in the installer
+0 error(s), 0 warning(s), 0 note(s)
+## v2-scriptxml
+exit 0
+tests/cases/v2-scriptxml/archive: script wrapper/fomod/script.xml (XmlScript 2.0), loads in the installer
+tests/cases/v2-scriptxml/archive:wrapper/fomod/script.xml:1:1: warning FOMOD017: The XML declaration says encoding="utf-16" but the content is decoded as UTF-8 (no byte order mark). The installer ignores the declaration; other tools may not.
+0 error(s), 1 warning(s), 0 note(s)
+## v3-header
+exit 0
+tests/cases/v3-header/archive: script fomod/ModuleConfig.xml (XmlScript 3.0), loads in the installer
+tests/cases/v3-header/archive:fomod/ModuleConfig.xml:7: info FOMOD031: Flag 'seen' is set but never tested.
+0 error(s), 0 warning(s), 1 note(s)
+## v4-steps
+exit 0
+tests/cases/v4-steps/archive: script fomod/ModuleConfig.xml (XmlScript 4.0), loads in the installer
+tests/cases/v4-steps/archive:fomod/ModuleConfig.xml:1:1: info LINT004: No XML declaration (<?xml version="1.0" encoding="UTF-8"?>).
+tests/cases/v4-steps/archive:fomod/ModuleConfig.xml:4: info FOMOD031: Flag 'seen' is set but never tested.
+0 error(s), 0 warning(s), 2 note(s)
+## v5-full
+exit 1
+tests/cases/v5-full/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+tests/cases/v5-full/archive:fomod/ModuleConfig.xml:96: info FOMOD033: Group is SelectAtMostOne but has 2 Required options; the installer treats it as SelectAny.
+tests/cases/v5-full/archive:fomod/ModuleConfig.xml:36: info LINT006: Option has an empty description.
+tests/cases/v5-full/archive:fomod/ModuleConfig.xml:37: error FOMOD020: Source file 'opts/missing.esp' is not in the archive (looked for 'opts/missing.esp').
+1 error(s), 0 warning(s), 2 note(s)
+## validator-big-lines
+exit 1
+tests/cases/validator-big-lines/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/validator-big-lines/archive:fomod/ModuleConfig.xml:70007: error FOMOD014: Element 'file', attribute 'bogus': The attribute 'bogus' is not allowed.
+tests/cases/validator-big-lines/archive:fomod/ModuleConfig.xml: info FOMOD015: The installer cannot load this script: System.Xml.XmlException: Invalid XML: Element 'file', attribute 'bogus': The attribute 'bogus' is not allowed. (Line 70008, Pos 0)
+tests/cases/validator-big-lines/archive:fomod/ModuleConfig.xml:70008: error FOMOD020: Source file 'missing.esp' is not in the archive (looked for 'missing.esp').
+2 error(s), 0 warning(s), 1 note(s)
+## validator-small-lines
+exit 1
+tests/cases/validator-small-lines/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+tests/cases/validator-small-lines/archive:fomod/ModuleConfig.xml:8: error FOMOD020: Source file 'missing.esp' is not in the archive (looked for 'missing.esp').
+1 error(s), 0 warning(s), 0 note(s)
+## version-negative-part
+exit 1
+tests/cases/version-negative-part/archive: script fomod/ModuleConfig.xml, does NOT load in the installer
+tests/cases/version-negative-part/archive:fomod/ModuleConfig.xml: error FOMOD013: The schema location does not name a script version.
+tests/cases/version-negative-part/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.ArgumentOutOfRangeException: input ('-1') must be a non-negative value. (Parameter 'input')
+Actual value was -1.
+2 error(s), 0 warning(s), 0 note(s)
+## xml-lang-attribute
+exit 0
+tests/cases/xml-lang-attribute/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+0 error(s), 0 warning(s), 0 note(s)
+## xml-space-preserve-flag
+exit 0
+tests/cases/xml-space-preserve-flag/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+0 error(s), 0 warning(s), 0 note(s)
+## xml-space-preserve-name
+exit 0
+tests/cases/xml-space-preserve-name/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+tests/cases/xml-space-preserve-name/archive:fomod/ModuleConfig.xml:2: warning FOMOD026: <moduleName> is empty; the installer dialog will have no title.
+0 error(s), 1 warning(s), 0 note(s)
+## xml-version-1.1
+exit 1
+tests/cases/xml-version-1.1/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/xml-version-1.1/archive:fomod/ModuleConfig.xml:1:16: error FOMOD010: XML version '1.1' is not supported: only 1.0 is.
+tests/cases/xml-version-1.1/archive:fomod/ModuleConfig.xml: info FOMOD015: The installer cannot load this script: System.Xml.XmlException: Version number '1.1' is invalid. Line 1, position 16.
+1 error(s), 0 warning(s), 1 note(s)
+## xxe-etc-hostname
+exit 1
+tests/cases/xxe-etc-hostname/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/xxe-etc-hostname/archive:fomod/ModuleConfig.xml: warning FOMOD011: The document has a DOCTYPE. The installer rejects DTDs when validation is enabled.
+tests/cases/xxe-etc-hostname/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.
+1 error(s), 1 warning(s), 0 note(s)
+## xxe-local-file
+exit 1
+tests/cases/xxe-local-file/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/xxe-local-file/archive:fomod/ModuleConfig.xml: warning FOMOD011: The document has a DOCTYPE. The installer rejects DTDs when validation is enabled.
+tests/cases/xxe-local-file/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.
+1 error(s), 1 warning(s), 0 note(s)
+## xxe-relative-cwd
+exit 1
+tests/cases/xxe-relative-cwd/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/xxe-relative-cwd/archive:fomod/ModuleConfig.xml: warning FOMOD011: The document has a DOCTYPE. The installer rejects DTDs when validation is enabled.
+tests/cases/xxe-relative-cwd/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.
+1 error(s), 1 warning(s), 0 note(s)
+## xxe-unc-slash
+exit 1
+tests/cases/xxe-unc-slash/archive: script fomod/ModuleConfig.xml (XmlScript 5.0), does NOT load in the installer
+tests/cases/xxe-unc-slash/archive:fomod/ModuleConfig.xml: warning FOMOD011: The document has a DOCTYPE. The installer rejects DTDs when validation is enabled.
+tests/cases/xxe-unc-slash/archive:fomod/ModuleConfig.xml: error FOMOD015: The installer cannot load this script: System.Xml.XmlException: For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.
+1 error(s), 1 warning(s), 0 note(s)

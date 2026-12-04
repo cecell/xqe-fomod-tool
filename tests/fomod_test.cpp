@@ -3,11 +3,16 @@
 // library loaded at run time, so the same suite checks the C++ build and the .NET reference build.
 //
 //   fomod-test --lib <ModInstaller.Native.dll|.so> --data tests/data
-//              [--cases <dir of synthetic cases>] [--record <out.jsonl>] [--filter <text>]
+//              [--cases <dir of synthetic cases>] [--record <out.jsonl>]
+//              [--expect <reference.jsonl>] [--filter <text>]
 //
 // The UI callbacks behave like test/ModInstaller.Native.Tests/Utils/ModInstallerWrapper.cs.
-// --record writes every callback payload and result per test, for byte-level comparison
-// of two libraries (tests/compare_records.py).
+// --record writes every callback payload and result per test. --expect compares each test's
+// record with the one the .NET reference build wrote (tests/reference/records.jsonl): every
+// callback and its payload in order (file reads included), the result byte for byte, and
+// errors by their exception type chain (the .NET build reports resource keys and stack
+// traces, which this build cannot reproduce). A test missing from either side fails. On
+// Linux, '\' and '/' are treated alike (the reference is recorded on Windows).
 #include "archive.hpp"
 #include "dotnet.hpp"
 #include "json.hpp"
@@ -24,7 +29,11 @@
 #include "ModInstaller.Native.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <future>
+#include <regex>
+#include <thread>
 #include <condition_variable>
 #include <cstdlib>
 #include <set>
@@ -50,6 +59,7 @@ namespace
         decltype(&ModInstaller::Native::install) install;
         decltype(&ModInstaller::Native::test_supported) test_supported;
         decltype(&ModInstaller::Native::set_file_system_callbacks) set_file_system_callbacks;
+        decltype(&ModInstaller::Native::set_logging_callbacks) set_logging_callbacks;
     } g_lib;
 
     void *LoadSymbol(void *module, const char *name)
@@ -81,6 +91,7 @@ namespace
         g_lib.install = reinterpret_cast<decltype(g_lib.install)>(LoadSymbol(m, "install"));
         g_lib.test_supported = reinterpret_cast<decltype(g_lib.test_supported)>(LoadSymbol(m, "test_supported"));
         g_lib.set_file_system_callbacks = reinterpret_cast<decltype(g_lib.set_file_system_callbacks)>(LoadSymbol(m, "set_file_system_callbacks"));
+        g_lib.set_logging_callbacks = reinterpret_cast<decltype(g_lib.set_logging_callbacks)>(LoadSymbol(m, "set_logging_callbacks"));
     }
 
     // allocations handed to the library use the library's allocator
@@ -159,11 +170,16 @@ namespace
         std::vector<ustr> installedPlugins;
         std::optional<std::vector<Choice>> dialogChoices;
         std::optional<json> preset;
+        std::optional<std::string> presetText; // passed verbatim (presets are otherwise re-serialised)
+        std::string scriptPath;                // install's scriptPath argument
+        bool uiThread = false;                 // drive the dialog from another thread, like a UI-thread host
+        bool reverseFileList = false;          // hand the file list over in reverse order
         bool preselect = false;
         bool validate = true;
         std::string expectedMessage = "Installation successful";
         std::optional<json> expectedInstructions;
         std::optional<std::string> expectedError; // substring of the error
+        std::optional<std::string> deviation;     // why this build differs from .NET here: no reference comparison
     };
 
     // ---- harness (ModInstallerWrapper) -----------------------------------------------------
@@ -178,8 +194,9 @@ namespace
         void(__cdecl *select)(param_ptr *, param_int, param_int, param_json *, return_value_void *) = nullptr;
         void(__cdecl *cont)(param_ptr *, param_bool, param_int, return_value_void *) = nullptr;
         void(__cdecl *cancel)(param_ptr *, return_value_void *) = nullptr;
-        bool dialogInProgress = false;
-        int pendingStep = -2;
+        std::atomic<bool> dialogInProgress = false;
+        std::atomic<int> pendingStep = -2;
+        std::atomic<bool> uiThreadTimedOut = false;
 
         std::mutex doneMutex;
         std::condition_variable doneCv;
@@ -195,12 +212,64 @@ namespace
 
     Harness &H(param_ptr *p) { return *static_cast<Harness *>(p); }
 
+    // ---- logging: every line the library logs, per test --------------------------------------
+    struct LogSink
+    {
+        std::mutex mutex;
+        std::condition_variable cv;
+        json lines = json::array();
+    } g_logs;
+
+    param_int __cdecl LogCallback(param_ptr *, param_int level, param_string *message)
+    {
+        {
+            std::lock_guard lock(g_logs.mutex);
+            g_logs.lines.push_back(json{{"level", level}, {"message", message ? U8(ustr(message)) : std::string()}});
+        }
+        g_logs.cv.notify_all();
+        return 0;
+    }
+
+    json TakeLogs()
+    {
+        std::lock_guard lock(g_logs.mutex);
+        json out = std::move(g_logs.lines);
+        g_logs.lines = json::array();
+        return out;
+    }
+
+    bool HasLog(const json &lines, const std::string &message)
+    {
+        for (const auto &l : lines)
+            if (l["message"] == message) return true;
+        return false;
+    }
+
+    // The completion is logged on the library's completion thread, after the result was
+    // delivered: wait for its end.
+    void WaitForLog(const std::string &started, const std::string &finished)
+    {
+        std::unique_lock lock(g_logs.mutex);
+        if (!HasLog(g_logs.lines, started)) return;
+        g_logs.cv.wait_for(lock, std::chrono::seconds(2), [&] { return HasLog(g_logs.lines, finished); });
+    }
+
+    ustr Sep(ustr s);
+
     return_value_data *__cdecl ReadFileContent(param_ptr *h, param_string *pPath, param_int offset, param_int length)
     {
         auto &harness = H(h);
         const ustr p(pPath);
         harness.Record({{"cb", "ReadFileContent"}, {"path", U8(p)}, {"offset", offset}, {"length", length}});
-        const auto *entry = harness.archive->Find(p);
+        // The library asks for Path.Combine(scriptPath, file): a host reads that from the
+        // folder it extracted the archive to.
+        const ustr sp = Sep(p);
+        uview rel(sp);
+        const ustr prefix = Sep(Utf8ToUtf16(harness.tc->scriptPath));
+        if (!prefix.empty() && rel.size() > prefix.size() && rel.substr(0, prefix.size()) == prefix &&
+            rel[prefix.size()] == path::DirectorySeparatorChar)
+            rel = rel.substr(prefix.size() + 1);
+        const auto *entry = harness.archive->Find(rel);
         if (!entry) return Make<return_value_data>(nullptr, nullptr, 0);
         int len = length == -1 ? static_cast<int>(entry->data.size()) - offset : length;
         len = std::max(0, std::min(len, static_cast<int>(entry->data.size()) - offset));
@@ -273,6 +342,8 @@ namespace
         return VoidOk();
     }
 
+    return_value_void *DriveStep(Harness &harness, int current);
+
     return_value_void *__cdecl UpdateState(param_ptr *h, param_json *steps, param_int current)
     {
         auto &harness = H(h);
@@ -284,6 +355,22 @@ namespace
             harness.pendingStep = current;
             return VoidOk();
         }
+        if (!harness.tc->uiThread) return DriveStep(harness, current);
+        // A UI-thread host: the choice is made on another thread while this one waits.
+        auto task = std::make_shared<std::packaged_task<return_value_void *()>>([&harness, current] { return DriveStep(harness, current); });
+        auto result = task->get_future();
+        std::thread([task] { (*task)(); }).detach();
+        if (result.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+        {
+            harness.uiThreadTimedOut = true;
+            return VoidOk();
+        }
+        return_value_void *r = result.get();
+        return r;
+    }
+
+    return_value_void *DriveStep(Harness &harness, int current)
+    {
         if (!harness.callbackHandler) return Make<return_value_void>(Copy(u"System.NotSupportedException"));
         if (!harness.tc->dialogChoices)
         {
@@ -390,11 +477,16 @@ namespace
             tc.dialogChoices = choices;
         }
         if (c.contains("preset") && !c["preset"].is_null()) tc.preset = c["preset"];
+        if (c.contains("presetText")) tc.presetText = c["presetText"].get<std::string>();
+        if (c.contains("scriptPath")) tc.scriptPath = c["scriptPath"].get<std::string>();
+        if (c.contains("uiThread")) tc.uiThread = c["uiThread"].get<bool>();
+        if (c.contains("reverseFileList")) tc.reverseFileList = c["reverseFileList"].get<bool>();
         if (c.contains("preselect")) tc.preselect = c["preselect"].get<bool>();
         if (c.contains("validate")) tc.validate = c["validate"].get<bool>();
         if (c.contains("expectedMessage")) tc.expectedMessage = c["expectedMessage"].get<std::string>();
         if (c.contains("expectedInstructions")) tc.expectedInstructions = c["expectedInstructions"];
         if (c.contains("expectedError")) tc.expectedError = c["expectedError"].get<std::string>();
+        if (c.contains("deviation")) tc.deviation = c["deviation"].get<std::string>();
         if (c.contains("stopPatterns")) tc.stopPatterns = Strings(c["stopPatterns"]);
     }
 
@@ -469,8 +561,12 @@ namespace
     Outcome RunInstall(const TestCase &tc)
     {
         Outcome o;
-        const auto archive = tools::ModArchive::Open(tc.archive);
-        Harness harness;
+        TakeLogs();
+        // Heap-allocated: after a timeout they are leaked, since the library may still call back.
+        auto archivePtr = std::make_unique<tools::ModArchive>(tools::ModArchive::Open(tc.archive));
+        auto harnessPtr = std::make_unique<Harness>();
+        const tools::ModArchive &archive = *archivePtr;
+        Harness &harness = *harnessPtr;
         harness.tc = &tc;
         harness.archive = &archive;
 
@@ -494,7 +590,10 @@ namespace
         const int aliveBefore = g_lib.common_alloc_alive_count();
         JsonWriter files;
         files.BeginArray();
-        for (const auto &e : archive.Entries()) files.String(uview(e.name));
+        std::vector<const tools::ArchiveEntry *> entries;
+        for (const auto &e : archive.Entries()) entries.push_back(&e);
+        if (tc.reverseFileList) std::reverse(entries.begin(), entries.end());
+        for (const auto *e : entries) files.String(uview(e->name));
         files.EndArray();
         JsonWriter stops;
         stops.BeginArray();
@@ -503,8 +602,8 @@ namespace
         char16_t *pFiles = Copy(files.Str());
         char16_t *pStops = Copy(stops.Str());
         char16_t *pPlugin = tc.pluginPath ? Copy(*tc.pluginPath) : nullptr;
-        char16_t *pScript = Copy(u"");
-        char16_t *pPreset = tc.preset ? Copy(Utf8ToUtf16(tc.preset->dump())) : nullptr;
+        char16_t *pScript = Copy(Utf8ToUtf16(tc.scriptPath));
+        char16_t *pPreset = tc.presetText ? Copy(Utf8ToUtf16(*tc.presetText)) : tc.preset ? Copy(Utf8ToUtf16(tc.preset->dump())) : nullptr;
         const int allocated = (pPlugin ? 1 : 0) + (pPreset ? 1 : 0) + 3;
         if (g_lib.common_alloc_alive_count() - aliveBefore != allocated)
             Fail(o, "alive count before install: expected " + std::to_string(aliveBefore + allocated) + ", got " +
@@ -519,10 +618,14 @@ namespace
         }
         {
             std::unique_lock lock(harness.doneMutex);
-            if (!harness.doneCv.wait_for(lock, std::chrono::seconds(30), [&] { return harness.done; }))
+            const auto limit = std::chrono::seconds(tc.uiThread ? 8 : 30);
+            if (!harness.doneCv.wait_for(lock, limit, [&] { return harness.done; }))
             {
-                Fail(o, "install did not complete within 30 s");
-                return o; // leak on purpose: the library may still call back
+                Fail(o, harness.uiThreadTimedOut ? "deadlock: the dialog could not be driven from another thread"
+                                                 : "install did not complete in time");
+                archivePtr.release();
+                harnessPtr.release();
+                return o;
             }
         }
         g_lib.common_dealloc(pFiles);
@@ -531,13 +634,17 @@ namespace
         g_lib.common_dealloc(pScript);
         if (pPreset) g_lib.common_dealloc(pPreset);
 
+        if (harness.uiThreadTimedOut) Fail(o, "deadlock: the dialog could not be driven from another thread (it completed only after the host gave up waiting)");
         Taken disposed = TakeStringish(g_lib.dispose_handler(handle));
         if (!disposed.ok) Fail(o, "dispose_handler: " + U8(disposed.error));
         if (g_lib.common_alloc_alive_count() != aliveBefore)
             Fail(o, "leak: " + std::to_string(g_lib.common_alloc_alive_count() - aliveBefore) + " allocation(s) still alive");
 
+        WaitForLog("[FOMOD C# ] Install_Callback - Started", "[FOMOD C# ] Install_Callback - Finished");
+
         // record
-        o.record = {{"test", tc.name}, {"events", harness.events}};
+        o.record = {{"test", tc.name}, {"events", harness.events}, {"logs", TakeLogs()}};
+        if (tc.deviation) o.record["deviation"] = *tc.deviation;
         if (harness.result.ok)
             o.record["result"] = harness.result.value ? U8(*harness.result.value) : "null";
         else
@@ -579,6 +686,151 @@ namespace
             Fail(o, why);
         }
         return o;
+    }
+
+    // ---- comparison with the .NET reference records -------------------------------------
+    // "System.AggregateException > System.Exception": the outer type, then each inner type.
+    std::string TypeChain(const std::string &error)
+    {
+        static const std::regex re(R"((?:^|---> )([A-Za-z_][\w.]*Exception)\b)");
+        std::string out;
+        for (auto it = std::sregex_iterator(error.begin(), error.end(), re); it != std::sregex_iterator(); ++it)
+            out += (out.empty() ? "" : " > ") + (*it)[1].str();
+        return out.empty() ? "<no exception type> " + error : out;
+    }
+
+    // Separators: the reference is recorded on Windows.
+    json NormalizeSeparators(const json &j)
+    {
+        if constexpr (path::DirectorySeparatorChar == u'\\') return j;
+        if (j.is_string())
+        {
+            std::string v = j.get<std::string>();
+            std::replace(v.begin(), v.end(), '\\', '/');
+            return v;
+        }
+        if (j.is_array() || j.is_object())
+        {
+            json out = j;
+            for (auto it = out.begin(); it != out.end(); ++it) *it = NormalizeSeparators(*it);
+            return out;
+        }
+        return j;
+    }
+
+    // Fields holding JSON text (UpdateState steps, results) are compared as parsed JSON, so
+    // that escaped separators normalise too.
+    json Comparable(const std::string &key, const json &value)
+    {
+        if (value.is_string() && (key == "steps" || key == "result" || key == "value"))
+        {
+            const std::string &v = value.get_ref<const std::string &>();
+            if (!v.empty() && (v[0] == '{' || v[0] == '['))
+            {
+                try
+                {
+                    return NormalizeSeparators(json::parse(v));
+                }
+                catch (const json::exception &)
+                {
+                }
+            }
+        }
+        return NormalizeSeparators(value);
+    }
+
+    json ComparableRecord(const json &rec)
+    {
+        json out = json::object();
+        for (auto it = rec.begin(); it != rec.end(); ++it)
+        {
+            if (it.key() == "error") out["error"] = TypeChain(it.value().get<std::string>());
+            else if (it.key() == "events")
+            {
+                json evs = json::array();
+                for (const auto &e : it.value())
+                {
+                    json c = json::object();
+                    for (auto f = e.begin(); f != e.end(); ++f) c[f.key()] = Comparable(f.key(), f.value());
+                    evs.push_back(c);
+                }
+                out["events"] = evs;
+            }
+            else if (it.key() == "supported") out["supported"] = ComparableRecord(it.value());
+            else if (it.key() == "logs")
+            {
+                // A multiset: the completion is logged on another thread. An exception's text
+                // (with the .NET stack trace) is not compared.
+                std::vector<std::string> lines;
+                for (const auto &l : it.value())
+                {
+                    std::string m = l["message"].get<std::string>();
+                    const auto e = m.find(" - Exception");
+                    if (e != std::string::npos) m = m.substr(0, e + 12);
+                    // a returned buffer is logged as (address, length)
+                    static const std::regex address(R"(Result: \([0-9A-Fa-fx]+, )");
+                    m = std::regex_replace(m, address, "Result: (<address>, ");
+                    if constexpr (path::DirectorySeparatorChar != u'\\') std::replace(m.begin(), m.end(), '\\', '/');
+                    lines.push_back(std::to_string(l["level"].get<int>()) + " " + m);
+                }
+                std::sort(lines.begin(), lines.end());
+                out["logs"] = lines;
+            }
+            else out[it.key()] = Comparable(it.key(), it.value());
+        }
+        return out;
+    }
+
+    std::string Clip(const std::string &s) { return s.size() > 300 ? s.substr(0, 300) + "..." : s; }
+
+    void CompareWithReference(Outcome &o, const json &actual, const json &expected)
+    {
+        const json a = ComparableRecord(actual), e = ComparableRecord(expected);
+        if (a == e) return;
+        if (a.contains("events") && e.contains("events"))
+        {
+            const auto &ae = a["events"], &ee = e["events"];
+            for (std::size_t i = 0; i < std::max(ae.size(), ee.size()); ++i)
+            {
+                const std::string as = i < ae.size() ? ae[i].dump() : "<none>", es = i < ee.size() ? ee[i].dump() : "<none>";
+                if (as != es)
+                {
+                    Fail(o, "differs from .NET at callback #" + std::to_string(i) + "\n      .NET: " + Clip(es) + "\n      this: " + Clip(as));
+                    return;
+                }
+            }
+        }
+        const auto logs = [](const json &r) -> json {
+            if (r.contains("logs")) return r["logs"];
+            if (r.contains("supported") && r["supported"].contains("logs")) return r["supported"]["logs"];
+            return json::array();
+        };
+        const json al = logs(a), el = logs(e);
+        if (al != el)
+        {
+            std::multiset<std::string> want, got;
+            for (const auto &l : el) want.insert(l.get<std::string>());
+            for (const auto &l : al) got.insert(l.get<std::string>());
+            std::vector<std::string> missing, extra;
+            std::set_difference(want.begin(), want.end(), got.begin(), got.end(), std::back_inserter(missing));
+            std::set_difference(got.begin(), got.end(), want.begin(), want.end(), std::back_inserter(extra));
+            std::string why = "log lines differ from .NET";
+            for (std::size_t i = 0; i < std::min<std::size_t>(missing.size(), 8); ++i) why += "\n      missing: " + Clip(missing[i]);
+            for (std::size_t i = 0; i < std::min<std::size_t>(extra.size(), 8); ++i) why += "\n      extra:   " + Clip(extra[i]);
+            Fail(o, why);
+        }
+        for (const char *k : {"result", "error", "supported"})
+        {
+            const auto value = [&](const json &r) -> std::string {
+                if (!r.contains(k)) return "<none>";
+                json v = r[k];
+                if (v.is_object()) v.erase("logs");
+                return v.dump();
+            };
+            const std::string as = value(a), es = value(e);
+            if (as != es) Fail(o, std::string("differs from .NET in ") + k + "\n      .NET: " + Clip(es) + "\n      this: " + Clip(as));
+        }
+        if (o.pass) Fail(o, "differs from .NET");
     }
 
     // TestSupportDataSource (BasicData, XmlData, LiteData)
@@ -627,6 +879,7 @@ namespace
         allowed.BeginArray();
         for (const auto &a : c.allowed) allowed.String(Utf8ToUtf16(a));
         allowed.EndArray();
+        TakeLogs();
         const int before = g_lib.common_alloc_alive_count();
         char16_t *pFiles = Copy(files.Str());
         char16_t *pAllowed = Copy(allowed.Str());
@@ -634,7 +887,8 @@ namespace
         g_lib.common_dealloc(pFiles);
         g_lib.common_dealloc(pAllowed);
         if (g_lib.common_alloc_alive_count() != before) Fail(o, "leak in test_supported");
-        record = {{"files", c.files}, {"allowed", c.allowed}, {"ok", t.ok}, {"value", t.value ? U8(*t.value) : ""}, {"error", U8(t.error)}};
+        record = {{"files", c.files}, {"allowed", c.allowed}, {"ok", t.ok}, {"value", t.value ? U8(*t.value) : ""}, {"error", U8(t.error)},
+                  {"logs", TakeLogs()}};
         if (!t.ok)
         {
             Fail(o, "error: " + U8(t.error));
@@ -654,7 +908,7 @@ namespace
 
 int main(int argc, char **argv)
 {
-    std::string libPath, dataPath, casesPath, recordPath, filter;
+    std::string libPath, dataPath, casesPath, recordPath, expectPath, filter;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -662,10 +916,11 @@ int main(int argc, char **argv)
         else if (a == "--data" && i + 1 < argc) dataPath = argv[++i];
         else if (a == "--cases" && i + 1 < argc) casesPath = argv[++i];
         else if (a == "--record" && i + 1 < argc) recordPath = argv[++i];
+        else if (a == "--expect" && i + 1 < argc) expectPath = argv[++i];
         else if (a == "--filter" && i + 1 < argc) filter = argv[++i];
         else
         {
-            std::cerr << "usage: fomod-test --lib <library> --data <tests/data> [--cases <dir>] [--record <file>] [--filter <text>]\n";
+            std::cerr << "usage: fomod-test --lib <library> --data <tests/data> [--cases <dir>] [--record <file>] [--expect <file>] [--filter <text>]\n";
             return 2;
         }
     }
@@ -677,8 +932,33 @@ int main(int argc, char **argv)
     try
     {
         LoadLib(libPath);
+        if (g_lib.set_logging_callbacks(nullptr, &LogCallback) != 0) throw std::runtime_error("set_logging_callbacks failed");
+        TakeLogs();
         std::ofstream record;
         if (!recordPath.empty()) record.open(std::filesystem::u8path(recordPath), std::ios::binary | std::ios::trunc);
+        std::map<std::string, json> reference;
+        std::set<std::string> seen;
+        if (!expectPath.empty())
+        {
+            std::ifstream in(std::filesystem::u8path(expectPath), std::ios::binary);
+            if (!in) throw std::runtime_error("cannot read " + expectPath);
+            for (std::string line; std::getline(in, line);)
+                if (!line.empty())
+                {
+                    json r = json::parse(line);
+                    const std::string name = r["test"].get<std::string>();
+                    reference[name] = std::move(r);
+                }
+        }
+        const auto check = [&](Outcome &o, const json &rec) {
+            if (expectPath.empty() || rec.is_null()) return;
+            const std::string name = rec["test"].get<std::string>();
+            seen.insert(name);
+            if (rec.contains("deviation")) return; // a documented difference: the case's own expectations apply
+            const auto it = reference.find(name);
+            if (it == reference.end()) Fail(o, "no .NET reference record for this test");
+            else CompareWithReference(o, rec, it->second);
+        };
 
         int passed = 0, failed = 0;
         const auto report = [&](const std::string &name, const Outcome &o) {
@@ -700,9 +980,11 @@ int main(int argc, char **argv)
         for (const auto &c : SupportCases())
         {
             json rec;
-            const Outcome o = RunSupported(c, rec);
+            Outcome o = RunSupported(c, rec);
             const std::string name = "supported #" + std::to_string(n++) + " " + json(c.files).dump() + " " + json(c.allowed).dump();
-            if (record.is_open()) record << json{{"test", name}, {"supported", rec}}.dump() << "\n";
+            const json full{{"test", name}, {"supported", rec}};
+            if (record.is_open()) record << full.dump() << "\n";
+            check(o, full);
             report(name, o);
         }
 
@@ -732,8 +1014,16 @@ int main(int argc, char **argv)
                 Fail(o, std::string("exception: ") + e.what());
             }
             if (record.is_open() && !o.record.is_null()) record << o.record.dump() << "\n";
+            check(o, o.record);
             report(name, o);
         }
+        if (!expectPath.empty() && filter.empty())
+            for (const auto &[name, r] : reference)
+                if (!seen.count(name))
+                {
+                    ++failed;
+                    std::cout << "  FAIL  " << name << "\n      in the .NET reference but not run\n";
+                }
         std::cout << passed << " passed, " << failed << " failed\n";
         std::cout.flush();
         if (record.is_open()) record.close();

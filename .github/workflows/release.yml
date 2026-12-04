@@ -110,6 +110,13 @@ jobs:
         shell: pwsh
         run: scripts/check-binaries.ps1
 
+      - name: ABI probes and validator reports
+        shell: pwsh
+        run: |
+          scripts/run-abi-probes.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          scripts/check-validator.ps1
+
       - name: Package
         shell: pwsh
         run: scripts/package.ps1 -Platform windows -Version ${{ needs.version.outputs.version }}
@@ -152,6 +159,13 @@ jobs:
 
       - name: Check the binaries
         run: scripts/check-binaries.sh
+
+      - name: ABI probes and validator reports
+        shell: pwsh
+        run: |
+          scripts/run-abi-probes.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          scripts/check-validator.ps1
 
       - name: Package
         shell: pwsh

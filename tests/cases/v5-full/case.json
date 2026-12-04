@@ -147,6 +147,48 @@
     {
       "name": "validate off",
       "validate": false
+    },
+    {
+      "name": "choose b, ui thread",
+      "uiThread": true,
+      "dialogChoices": [
+        {
+          "stepId": 1,
+          "groupId": 0,
+          "pluginIds": [
+            0,
+            1
+          ]
+        },
+        {
+          "stepId": 2,
+          "groupId": 0,
+          "pluginIds": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unattended, ui thread",
+      "uiThread": true
+    },
+    {
+      "name": "script path",
+      "scriptPath": "staging\\mod"
+    },
+    {
+      "name": "reverse file list",
+      "reverseFileList": true
+    },
+    {
+      "name": "preset text null",
+      "presetText": "null",
+      "expectedError": "JSON root must be an array"
+    },
+    {
+      "name": "preset text, keys unsorted",
+      "presetText": "[{\"groups\":[{\"choices\":[{\"idx\":0,\"name\":\"b option\"}],\"name\":\"alpha group\"}],\"name\":\"b step\"}]"
     }
   ],
   "stopPatterns": [

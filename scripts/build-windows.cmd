@@ -28,4 +28,4 @@ cd /d "%ROOT%"
 cmake --preset windows-release || exit /b 1
 cmake --build --preset windows-release --parallel %VCPKG_MAX_CONCURRENCY% || exit /b 1
 if "%~1"=="--no-test" exit /b 0
-"%ROOT%\build\windows-release\fomod-test.exe" --lib "%ROOT%\build\windows-release\ModInstaller.Native.dll" --data "%ROOT%\tests\data" --cases "%ROOT%\tests\cases"
+"%ROOT%\build\windows-release\fomod-test.exe" --lib "%ROOT%\build\windows-release\ModInstaller.Native.dll" --data "%ROOT%\tests\data" --cases "%ROOT%\tests\cases" --expect "%ROOT%\tests\reference\records.jsonl"

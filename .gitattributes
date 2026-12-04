@@ -4,3 +4,4 @@
 tests/cases/** -text
 tests/data/** -text
 schemas/** -text
+tests/reference/** -text

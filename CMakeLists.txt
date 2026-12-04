@@ -118,6 +118,16 @@ if(FOMOD_BUILD_TOOLS)
     endif()
     fomod_warnings(fomod-test)
     add_dependencies(fomod-test ModInstaller.Native)
+
+    # ABI edge-case probes, also loading a library at run time (scripts/run-abi-probes.ps1).
+    add_executable(fomod-abi-probe tests/abi_probe.cpp)
+    target_include_directories(fomod-abi-probe PRIVATE include)
+    target_link_libraries(fomod-abi-probe PRIVATE ${CMAKE_DL_LIBS})
+    if(NOT WIN32)
+        target_link_libraries(fomod-abi-probe PRIVATE Threads::Threads)
+    endif()
+    fomod_warnings(fomod-abi-probe)
+    add_dependencies(fomod-abi-probe ModInstaller.Native)
 endif()
 
 install(TARGETS ModInstaller.Native RUNTIME DESTINATION . LIBRARY DESTINATION . ARCHIVE DESTINATION .)
