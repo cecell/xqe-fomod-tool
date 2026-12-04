@@ -10,9 +10,18 @@ namespace fomod
         m_what = m_type + ": " + Utf16ToUtf8(m_message);
     }
 
+    NetException::NetException(std::string type, ustr message, const NetException &inner)
+        : NetException(std::move(type), std::move(message))
+    {
+        m_inner = std::make_shared<const NetException>(inner);
+    }
+
+    // Exception.ToString() without the stack trace
     ustr NetException::ToNetString() const
     {
-        return FromAscii(m_type) + u": " + m_message;
+        ustr s = FromAscii(m_type) + u": " + m_message;
+        if (m_inner) s += u"\n ---> " + m_inner->ToNetString() + u"\n   --- End of inner exception stack trace ---";
+        return s;
     }
 
     void Throw(const char *type, const ustr &message)
@@ -20,9 +29,19 @@ namespace fomod
         throw NetException(type, message);
     }
 
+    void Throw(const char *type, const ustr &message, const char *innerType, const ustr &innerMessage)
+    {
+        throw NetException(type, message, NetException(innerType, innerMessage));
+    }
+
     void ThrowNullReference()
     {
         Throw("System.NullReferenceException", u"Object reference not set to an instance of an object.");
+    }
+
+    void ThrowArgumentNullSource()
+    {
+        Throw("System.ArgumentNullException", u"Value cannot be null. (Parameter 'source')");
     }
 
     ustr DescribeException(const std::exception &e)
@@ -38,10 +57,12 @@ namespace fomod
     {
         namespace
         {
+#ifdef _WIN32
             bool IsValidDriveChar(char16_t c)
             {
                 return (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z');
             }
+#endif
 
             std::size_t GetRootLength(uview p)
             {
@@ -398,8 +419,17 @@ namespace fomod
         {
             c[i] = ParseInt32(parts[i]);
             if (c[i] < 0)
-                Throw("System.ArgumentOutOfRangeException",
-                      u"input ('" + fomod::ToString(c[i]) + u"') must be a non-negative value. (Parameter 'input')");
+            {
+                // ArgumentOutOfRangeException.Message appends the actual value on a new line
+#ifdef _WIN32
+                const char16_t *newline = u"\r\n";
+#else
+                const char16_t *newline = u"\n";
+#endif
+                Throw("System.ArgumentOutOfRangeException", u"input ('" + fomod::ToString(c[i]) +
+                                                                u"') must be a non-negative value. (Parameter 'input')" + newline +
+                                                                u"Actual value was " + fomod::ToString(c[i]) + u".");
+            }
         }
         return Version(c[0], c[1], c[2], c[3]);
     }

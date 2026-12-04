@@ -38,8 +38,11 @@ namespace
         "(^|/)sound(/|$)", "(^|/)strings(/|$)", "(^|/)trees(/|$)", "(^|/)asi(/|$)", "(^|/)tools(/|$)",
         "(^|/)calientetools(/|$)", "(^|/)skse(/|$)"};
 
-    void Out(const std::string &s)
+    // Messages from the installer may hold "\r\n" (a .NET-style Environment.NewLine); stdout adds
+    // the platform's line ending itself, so every line break goes out as one '\n'.
+    void Out(std::string s)
     {
+        for (std::size_t i = 0; (i = s.find("\r\n", i)) != std::string::npos;) s.erase(i, 1);
         std::fwrite(s.data(), 1, s.size(), stdout);
     }
 

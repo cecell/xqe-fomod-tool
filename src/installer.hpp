@@ -37,7 +37,7 @@ namespace fomod
         std::vector<ustr> stopPatterns;
         nstr pluginPath;
         ustr scriptPath;
-        std::optional<json> preset; // nullopt = no preset
+        std::optional<ordered_json> preset; // nullopt = no preset
         bool preselect = false;
         bool validate = false;
     };

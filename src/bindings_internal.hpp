@@ -16,7 +16,7 @@
 namespace fomod::abi
 {
     void *Alloc(std::size_t size);
-    void Free(void *p);
+    bool Free(void *p); // false: not allocated by common_alloc (left alone)
     int AliveCount();
     char16_t *CopyString(uview s);
     char16_t *CopyString(const nstr &s);

@@ -19,15 +19,24 @@ namespace fomod::logger
     void Log(Level level, uview caller, uview message);
     void External(int level, uview message); // log_message
 
-    // "{caller} - Started" / "{caller} - Finished" bracket, like the original's LogMethod().
+    // The original's LoggerScope: "{caller} - Started" on creation, "{caller} - Finished" when
+    // it ends (only for a `using` scope: finish = false otherwise).
     class Scope
     {
     public:
-        explicit Scope(const char16_t *caller);
+        explicit Scope(const char16_t *caller, bool finish = true);
         ~Scope();
-        void Exception(const std::exception &e);
+        Scope(const Scope &) = delete;
+        Scope &operator=(const Scope &) = delete;
+
+        void Parameters(uview p1);                    // "{caller} - Parameters: {p1}"
+        void Message(uview message);                  // "{caller} - {message}"
+        void Result(uview result);                    // "{caller} - Result: {result}"
+        void Exception(const std::exception &e);      // "{caller} - Exception", then the exception
+        void ExceptionText(uview describedException); // the same, for an exception already described
 
     private:
         const char16_t *m_caller;
+        bool m_finish;
     };
 }

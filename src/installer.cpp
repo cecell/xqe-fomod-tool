@@ -96,9 +96,12 @@ namespace fomod
         // ContinueWith hands the faulted task's AggregateException to the host.
         ustr DescribeAggregate(const ustr &inner)
         {
+            // the inner exception's Message: after "Type: ", before its own inner exception
             ustr innerMessage = inner;
             const auto colon = inner.find(u": ");
             if (colon != ustr::npos) innerMessage = inner.substr(colon + 2);
+            const auto nested = innerMessage.find(u"\n ---> ");
+            if (nested != ustr::npos) innerMessage = innerMessage.substr(0, nested);
             return u"System.AggregateException: One or more errors occurred. (" + innerMessage + u")\n ---> " + inner +
                    u"\n   --- End of inner exception stack trace ---";
         }
@@ -130,6 +133,7 @@ namespace fomod
 
     bool ScriptMatch(const ustr &filePath, const ustr &scriptFile)
     {
+        if (IsNullItem(filePath)) ThrowNullReference(); // Path.GetFileName(null).Contains(...)
         const ustr name = path::GetFileName(uview(filePath));
         if (!ContainsIgnoreCase(name, scriptFile)) return false;
         const nstr dirName = path::GetFileName(path::GetDirectoryName(filePath));
@@ -188,7 +192,7 @@ namespace fomod
             }
 
             std::optional<OptionsPreset> preset;
-            if (request.preset && !request.preset->is_null()) preset = ConvertPreset(*request.preset);
+            if (request.preset) preset = ConvertPreset(*request.preset);
 
             const nstr pluginPath = request.pluginPath;
             ExecuteXmlScript(mod, mod->InstallScript(), std::move(delegates), std::move(preset), request.preselect,

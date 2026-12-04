@@ -11,6 +11,8 @@
 #include <memory>
 #include <vector>
 
+struct _xmlDoc; // libxml2
+
 namespace fomod
 {
     class Mod;
@@ -299,6 +301,11 @@ namespace fomod
         };
         XmlCheck CheckDocument(const ustr &text);
 
+        // Parses with the loader's safety settings (nothing is loaded from outside the text),
+        // entity references kept, no error output. Null when not well-formed. Free with xmlFreeDoc.
+        // Each element's _private holds its line number (also past 65535).
+        ::_xmlDoc *ParseForInspection(const ustr &text);
+
         // Pretty-prints the document (xmllint --format). Throws on malformed XML.
         std::string FormatDocument(const ustr &text, int indent);
     }
@@ -326,7 +333,7 @@ namespace fomod
 
     // Converts the preset JSON (an array of step objects) like ScriptedModInstall +
     // XmlScriptExecutor.convertPreset do, including their exceptions.
-    OptionsPreset ConvertPreset(const json &preset);
+    OptionsPreset ConvertPreset(const ordered_json &preset);
 
     // ---- executor --------------------------------------------------------------------------
     // The outcome of an install, delivered exactly once.

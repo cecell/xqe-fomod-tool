@@ -2,20 +2,85 @@
 
 #include "dotnet.hpp"
 
+#include <cstdio>
+
 namespace fomod
 {
-    json ParseJson(uview text, const char *what)
+    namespace
     {
-        try
+        // JsonDeserializationException > JsonException > the reader's or converter's exception
+        enum class Cause { Syntax, Conversion, Shape };
+
+        [[noreturn]] void ThrowDeserialization(uview text, const char *caller, const char *typeName, const std::string &detail,
+                                               Cause cause)
         {
-            return json::parse(Utf16ToUtf8(text));
+            const ustr message = Utf8ToUtf16(detail);
+            const NetException json =
+                cause == Cause::Syntax       ? NetException("System.Text.Json.JsonException", message,
+                                                            NetException("System.Text.Json.JsonReaderException", message))
+                : cause == Cause::Conversion ? NetException("System.Text.Json.JsonException", message,
+                                                            NetException("System.InvalidOperationException", message))
+                                             : NetException("System.Text.Json.JsonException", message);
+            throw NetException("BUTR.NativeAOT.Shared.JsonDeserializationException",
+                               u"Failed to deserialize! Caller: " + FromAscii(caller) + u", Type: " + FromAscii(typeName) +
+                                   u"; Json: " + ustr(text) + u";",
+                               json);
         }
-        catch (const json::exception &e)
+
+        // Encoding.UTF8.GetBytes with an exception fallback
+        void CheckTranscodable(uview text)
         {
-            Throw("BUTR.NativeAOT.Shared.JsonDeserializationException",
-                  u"Failed to deserialize! Caller: " + FromAscii(what) + u"; Json: " + ustr(text) + u"; " +
-                      Utf8ToUtf16(e.what()));
+            for (std::size_t i = 0; i < text.size(); ++i)
+            {
+                const char16_t c = text[i];
+                const bool high = c >= 0xD800 && c <= 0xDBFF, low = c >= 0xDC00 && c <= 0xDFFF;
+                if (high && i + 1 < text.size() && text[i + 1] >= 0xDC00 && text[i + 1] <= 0xDFFF)
+                {
+                    ++i;
+                    continue;
+                }
+                if (high || low)
+                {
+                    char hex[8];
+                    std::snprintf(hex, sizeof hex, "%04X", static_cast<unsigned>(c));
+                    Throw("System.ArgumentException", u"Cannot transcode invalid UTF-16 string to UTF-8 JSON text.",
+                          "System.Text.EncoderFallbackException",
+                          u"Unable to translate Unicode character \\u" + FromAscii(hex) + u" at index " + ToString(static_cast<int>(i)) +
+                              u" to specified code page.");
+                }
+            }
         }
+
+        template <typename J>
+        J Parse(uview text, const char *caller, const char *typeName)
+        {
+            CheckTranscodable(text);
+            // nlohmann skips a byte order mark; System.Text.Json does not.
+            if (!text.empty() && text[0] == 0xFEFF)
+                ThrowDeserialization(text, caller, typeName, "'0xEF' is an invalid start of a value.", Cause::Syntax);
+            try
+            {
+                return J::parse(Utf16ToUtf8(text));
+            }
+            catch (const nlohmann::json::exception &e)
+            {
+                // An escaped lone surrogate is valid JSON syntax to System.Text.Json; reading it
+                // as a string is what fails.
+                const std::string what = e.what();
+                ThrowDeserialization(text, caller, typeName, what,
+                                     what.find("surrogate") != std::string::npos ? Cause::Conversion : Cause::Syntax);
+            }
+        }
+    }
+
+    json ParseJson(uview text, const char *caller, const char *typeName)
+    {
+        return Parse<json>(text, caller, typeName);
+    }
+
+    ordered_json ParseOrderedJson(uview text, const char *caller, const char *typeName)
+    {
+        return Parse<ordered_json>(text, caller, typeName);
     }
 
     ustr JsonString(const json &j)
@@ -23,13 +88,31 @@ namespace fomod
         return Utf8ToUtf16(j.get_ref<const std::string &>());
     }
 
-    std::optional<std::vector<ustr>> ParseStringArray(uview text, const char *what)
+    ustr JsonString(const ordered_json &j)
     {
-        const json j = ParseJson(text, what);
+        return Utf8ToUtf16(j.get_ref<const std::string &>());
+    }
+
+    const ustr &NullItem()
+    {
+        static const ustr item(1, static_cast<char16_t>(0xDFFF));
+        return item;
+    }
+
+    bool IsNullItem(const ustr &s)
+    {
+        return s.size() == 1 && s[0] == 0xDFFF;
+    }
+
+    std::optional<std::vector<ustr>> ParseStringArray(uview text, const char *caller)
+    {
+        const json j = ParseJson(text, caller, "System.String[]");
         if (j.is_null()) return std::nullopt;
         if (!j.is_array())
-            Throw("BUTR.NativeAOT.Shared.JsonDeserializationException",
-                  u"Failed to deserialize! Caller: " + FromAscii(what) + u", Type: System.String[]; Json: " + ustr(text) + u";");
+            ThrowDeserialization(text, caller, "System.String[]", "The JSON value could not be converted to System.String[].", Cause::Shape);
+        const auto fail = [&] {
+            ThrowDeserialization(text, caller, "System.String[]", "The JSON value could not be converted to System.String.", Cause::Conversion);
+        };
         std::vector<ustr> out;
         out.reserve(j.size());
         for (const auto &item : j)
@@ -37,24 +120,23 @@ namespace fomod
             if (item.is_string())
                 out.push_back(JsonString(item));
             else if (item.is_null())
-                out.emplace_back();
+                out.push_back(NullItem());
             else
-                Throw("BUTR.NativeAOT.Shared.JsonDeserializationException",
-                      u"Failed to deserialize! Caller: " + FromAscii(what) + u", Type: System.String[]; Json: " + ustr(text) + u";");
+                fail();
         }
         return out;
     }
 
-    std::optional<std::vector<int>> ParseIntArray(uview text, const char *what)
+    std::optional<std::vector<int>> ParseIntArray(uview text, const char *caller)
     {
-        const json j = ParseJson(text, what);
+        const json j = ParseJson(text, caller, "System.Int32[]");
         if (j.is_null()) return std::nullopt;
         std::vector<int> out;
+        if (!j.is_array())
+            ThrowDeserialization(text, caller, "System.Int32[]", "The JSON value could not be converted to System.Int32[].", Cause::Shape);
         const auto fail = [&] {
-            Throw("BUTR.NativeAOT.Shared.JsonDeserializationException",
-                  u"Failed to deserialize! Caller: " + FromAscii(what) + u", Type: System.Int32[]; Json: " + ustr(text) + u";");
+            ThrowDeserialization(text, caller, "System.Int32[]", "The JSON value could not be converted to System.Int32.", Cause::Conversion);
         };
-        if (!j.is_array()) fail();
         for (const auto &item : j)
         {
             if (!item.is_number_integer()) fail();

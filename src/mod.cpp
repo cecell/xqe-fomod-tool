@@ -27,6 +27,9 @@ namespace fomod
           m_installScriptPath(std::move(installScriptPath)), m_tempPath(std::move(tempPath)),
           m_scriptTypeIsXml(scriptTypeIsXml)
     {
+        // GetScreenshotPath's NormalizePathList dereferences every name
+        for (const ustr &f : m_modFiles)
+            if (IsNullItem(f)) ThrowNullReference();
         GetScreenshotPath();
     }
 

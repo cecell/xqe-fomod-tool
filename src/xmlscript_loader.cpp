@@ -7,11 +7,15 @@
 #include "regex.hpp"
 #include "xmlscript.hpp"
 
+#include <libxml/SAX2.h>
 #include <libxml/parser.h>
+#include <libxml/xmlsave.h>
 #include <libxml/tree.h>
 #include <libxml/xmlschemas.h>
 
 #include <array>
+#include <map>
+#include <unordered_map>
 #include <mutex>
 
 namespace fomod
@@ -52,12 +56,10 @@ namespace fomod
             return Utf8ToUtf16(msg);
         }
 
-#if LIBXML_VERSION >= 21200
         void CollectStructuredError(void *ctx, const xmlError *e)
-#else
-        void CollectStructuredError(void *ctx, xmlError *e)
-#endif
         {
+            // Warnings (e.g. an unloadable external DTD) are not errors in System.Xml either.
+            if (e && e->level == XML_ERR_WARNING) return;
             auto *sink = static_cast<ErrorSink *>(ctx);
             ustr text = FormatError(e);
             if (e && e->line > 0)
@@ -65,34 +67,329 @@ namespace fomod
             sink->messages.push_back(std::move(text));
         }
 
-        // Parses the document like XElement.Parse(string): the text is already decoded, so
-        // any encoding declaration is ignored.
-        DocPtr ParseDocument(const ustr &text, bool prohibitDtd)
+        // ---- the XML declaration, as System.Xml reads it -------------------------------------
+        struct XmlDeclaration
+        {
+            std::optional<ustr> version, encoding;
+            std::size_t versionPos = 0, encodingPos = 0; // 1-based column of the value
+            std::size_t end = 0;                         // index just past "?>"
+        };
+
+        bool IsXmlSpace(char16_t c) { return c == u' ' || c == u'\t' || c == u'\r' || c == u'\n'; }
+
+        std::optional<XmlDeclaration> ReadXmlDeclaration(uview t)
+        {
+            if (t.size() < 6 || t.substr(0, 5) != u"<?xml" || !IsXmlSpace(t[5])) return std::nullopt;
+            XmlDeclaration d;
+            std::size_t i = 5;
+            while (true)
+            {
+                while (i < t.size() && IsXmlSpace(t[i])) ++i;
+                if (i + 1 < t.size() && t[i] == u'?' && t[i + 1] == u'>')
+                {
+                    d.end = i + 2;
+                    return d;
+                }
+                const std::size_t nameStart = i;
+                while (i < t.size() && ((t[i] >= u'a' && t[i] <= u'z') || (t[i] >= u'A' && t[i] <= u'Z'))) ++i;
+                const uview name = t.substr(nameStart, i - nameStart);
+                while (i < t.size() && IsXmlSpace(t[i])) ++i;
+                if (name.empty() || i >= t.size() || t[i] != u'=') return std::nullopt;
+                ++i;
+                while (i < t.size() && IsXmlSpace(t[i])) ++i;
+                if (i >= t.size() || (t[i] != u'"' && t[i] != u'\'')) return std::nullopt;
+                const char16_t quote = t[i++];
+                const std::size_t valueStart = i;
+                while (i < t.size() && t[i] != quote) ++i;
+                if (i >= t.size()) return std::nullopt;
+                const ustr value(t.substr(valueStart, i - valueStart));
+                ++i;
+                if (name == u"version") d.version = value, d.versionPos = valueStart + 1;
+                else if (name == u"encoding") d.encoding = value, d.encodingPos = valueStart + 1;
+            }
+        }
+
+        // XmlTextReader accepts only version 1.0.
+        void CheckXmlVersion(const std::optional<XmlDeclaration> &decl)
+        {
+            if (decl && decl->version && *decl->version != u"1.0")
+                Throw("System.Xml.XmlException", u"Version number '" + *decl->version + u"' is invalid. Line 1, position " +
+                                                     ToString(static_cast<int>(decl->versionPos)) + u".");
+        }
+
+        // XmlScriptType.Validate reads the script from a UTF-16 (big-endian, BOM) stream, and its
+        // regex only strips encoding="..." in double quotes. A declaration that survives makes
+        // XmlTextReader switch encodings: the UTF-16 names keep the stream as it is, any other
+        // encoding it knows garbles the rest (an invalid character right after the declaration),
+        // and a name it does not know fails.
+        void CheckDeclaredEncodingOnUtf16Stream(const std::optional<XmlDeclaration> &decl)
+        {
+            if (!decl || !decl->encoding) return;
+            const ustr name = ToLowerInvariant(*decl->encoding);
+            static const char16_t *keep[] = {u"ucs-2", u"utf-16", u"iso-10646-ucs-2", u"ucs-4", u"utf-16be", u"unicodefffe"};
+            for (const char16_t *k : keep)
+                if (name == k) return;
+            // Encoding.GetEncoding with InvariantGlobalization and no code page provider
+            static const char16_t *known[] = {
+                u"ansi_x3.4-1968", u"ansi_x3.4-1986", u"ascii", u"cp367", u"cp819", u"csascii", u"csisolatin1", u"ibm367",
+                u"ibm819", u"iso-8859-1", u"iso-ir-100", u"iso-ir-6", u"iso646-us", u"iso8859-1", u"iso_646.irv:1991",
+                u"iso_8859-1", u"iso_8859-1:1987", u"l1", u"latin1", u"unicode", u"unicode-1-1-utf-8", u"unicode-2-0-utf-8",
+                u"us", u"us-ascii", u"utf-16le", u"utf-32", u"utf-32be", u"utf-32le", u"utf-8", u"x-unicode-1-1-utf-8",
+                u"x-unicode-2-0-utf-8"};
+            for (const char16_t *k : known)
+                if (name == k)
+                    Throw("System.Xml.XmlException", u"'.', hexadecimal value 0x00, is an invalid character. Line 1, position " +
+                                                         ToString(static_cast<int>(decl->end + 1)) + u".");
+            Throw("System.Xml.XmlException",
+                  u"System does not support '" + *decl->encoding + u"' encoding. Line 1, position " +
+                      ToString(static_cast<int>(decl->encodingPos)) + u".",
+                  "System.ArgumentException",
+                  u"'" + *decl->encoding + u"' is not a supported encoding name. For information on defining a custom encoding, see "
+                                           u"the documentation for the Encoding.RegisterProvider method. (Parameter 'name')");
+        }
+
+        // ---- parsing ---------------------------------------------------------------------
+        // Nothing is ever loaded from outside the text: no external entities or DTDs, no
+        // catalogs, no network. (System.Xml has no resolver here either: an external entity
+        // expands to nothing.)
+        xmlParserErrors RefuseResource(void *, const char *, const char *, xmlResourceType, xmlParserInputFlags, xmlParserInput **out)
+        {
+            *out = nullptr;
+            return XML_IO_EACCES;
+        }
+
+        constexpr int kSafeOptions = XML_PARSE_NONET | XML_PARSE_NO_XXE | XML_PARSE_NO_SYS_CATALOG | XML_PARSE_IGNORE_ENC |
+                                     XML_PARSE_HUGE | XML_PARSE_BIG_LINES;
+
+        // Entity expansion is limited like XElement.Parse does it
+        // (XmlReaderSettings.MaxCharactersFromEntities = 10,000,000), by counting before
+        // expanding (EntityExpansionExceeds), so libxml2's own ratio-based guard is lifted.
+        constexpr std::uint64_t kMaxCharactersFromEntities = 10000000;
+
+        xmlDoc *SafeRead(xmlParserCtxtPtr ctxt, const std::string &utf8, int extraOptions)
+        {
+            xmlCtxtSetResourceLoader(ctxt, RefuseResource, nullptr);
+            xmlCtxtSetMaxAmplification(ctxt, 1u << 30);
+            return xmlCtxtReadMemory(ctxt, utf8.data(), static_cast<int>(utf8.size()), "ModuleConfig.xml", "UTF-8",
+                                     kSafeOptions | extraOptions);
+        }
+
+        // UTF-16 length of UTF-8 text
+        std::uint64_t Utf16Length(const xmlChar *s)
+        {
+            std::uint64_t n = 0;
+            for (; s && *s; ++s)
+            {
+                if ((*s & 0xC0) != 0x80) ++n;
+                if ((*s & 0xF8) == 0xF0) ++n; // a surrogate pair
+            }
+            return n;
+        }
+
+        // Characters an entity's expansion reads: its own text, and each nested expansion.
+        struct EntityCounter
+        {
+            xmlDoc *doc;
+            std::map<std::string, std::uint64_t> memo;
+            std::vector<std::string> active;
+
+            static std::uint64_t Add(std::uint64_t a, std::uint64_t b)
+            {
+                return std::min(a + b, kMaxCharactersFromEntities + 1);
+            }
+
+            std::uint64_t Expansion(const xmlChar *name)
+            {
+                const std::string key = reinterpret_cast<const char *>(name);
+                if (const auto it = memo.find(key); it != memo.end()) return it->second;
+                xmlEntity *e = xmlGetDocEntity(doc, name);
+                // predefined entities are character references; external ones are never loaded
+                if (!e || e->etype != XML_INTERNAL_GENERAL_ENTITY || !e->content) return 0;
+                if (std::find(active.begin(), active.end(), key) != active.end()) return 0; // a loop fails the parse anyway
+                active.push_back(key);
+                std::uint64_t total = Utf16Length(e->content);
+                for (const xmlChar *p = e->content; *p && total <= kMaxCharactersFromEntities; ++p)
+                {
+                    if (*p != '&' || p[1] == '#') continue;
+                    const xmlChar *end = p + 1;
+                    while (*end && *end != ';') ++end;
+                    if (!*end) break;
+                    const std::string ref(reinterpret_cast<const char *>(p + 1), static_cast<std::size_t>(end - p - 1));
+                    total = Add(total, Expansion(BAD_CAST ref.c_str()));
+                    p = end;
+                }
+                active.pop_back();
+                memo[key] = total;
+                return total;
+            }
+        };
+
+        // True when expanding the document's entity references would read more than
+        // MaxCharactersFromEntities characters. The document was parsed without substitution.
+        bool EntityExpansionExceeds(xmlDoc *doc)
+        {
+            EntityCounter counter{doc, {}, {}};
+            std::uint64_t total = 0;
+            std::vector<xmlNode *> stack{doc->children};
+            while (!stack.empty() && total <= kMaxCharactersFromEntities)
+            {
+                xmlNode *n = stack.back();
+                stack.pop_back();
+                for (; n; n = n->next)
+                {
+                    if (n->type == XML_DTD_NODE) continue;
+                    if (n->type == XML_ENTITY_REF_NODE) total = EntityCounter::Add(total, counter.Expansion(n->name));
+                    if (n->type == XML_ELEMENT_NODE)
+                    {
+                        for (xmlAttr *a = n->properties; a; a = a->next) stack.push_back(a->children);
+                        stack.push_back(n->children);
+                    }
+                }
+            }
+            return total > kMaxCharactersFromEntities;
+        }
+
+        bool DeclaresEntities(const xmlDoc *doc)
+        {
+            return doc && doc->intSubset && doc->intSubset->entities;
+        }
+
+        const char16_t *kEntityLimitMessage =
+            u"The input document has exceeded a limit set by MaxCharactersFromEntities.";
+
+        // libxml2 keeps at most 65535 in a node's line field (with XML_PARSE_BIG_LINES it then
+        // borrows a neighbour's line), so the line of each element is recorded as it is parsed.
+        using LineMap = std::unordered_map<const xmlNode *, int>;
+
+        void StartElementRecordingLine(void *ctx, const xmlChar *localname, const xmlChar *prefix, const xmlChar *uri, int nbNamespaces,
+                                       const xmlChar **namespaces, int nbAttributes, int nbDefaulted, const xmlChar **attributes)
+        {
+            xmlSAX2StartElementNs(ctx, localname, prefix, uri, nbNamespaces, namespaces, nbAttributes, nbDefaulted, attributes);
+            auto *ctxt = static_cast<xmlParserCtxtPtr>(ctx);
+            if (ctxt->node && ctxt->input) (*static_cast<LineMap *>(ctxt->_private))[ctxt->node] = ctxt->input->line;
+        }
+
+        // For the validator's own walk: the line goes in the element's _private.
+        void StartElementStoringLine(void *ctx, const xmlChar *localname, const xmlChar *prefix, const xmlChar *uri, int nbNamespaces,
+                                     const xmlChar **namespaces, int nbAttributes, int nbDefaulted, const xmlChar **attributes)
+        {
+            xmlSAX2StartElementNs(ctx, localname, prefix, uri, nbNamespaces, namespaces, nbAttributes, nbDefaulted, attributes);
+            auto *ctxt = static_cast<xmlParserCtxtPtr>(ctx);
+            if (ctxt->node && ctxt->input) ctxt->node->_private = reinterpret_cast<void *>(static_cast<std::intptr_t>(ctxt->input->line));
+        }
+
+        int LineOf(const xmlError *e, const LineMap &lines)
+        {
+            if (!e) return 0;
+            const auto *n = static_cast<const xmlNode *>(e->node);
+            if (n && n->type == XML_ATTRIBUTE_NODE) n = n->parent;
+            if (n)
+                if (const auto it = lines.find(n); it != lines.end()) return it->second;
+            return e->line;
+        }
+
+        // DtdProcessing.Prohibit: the reader fails at the DOCTYPE, before reading any of it.
+        void StopAtDoctype(void *ctx, const xmlChar *, const xmlChar *, const xmlChar *)
+        {
+            auto *ctxt = static_cast<xmlParserCtxtPtr>(ctx);
+            *static_cast<bool *>(ctxt->_private) = true;
+            xmlStopParser(ctxt);
+        }
+
+        // Parses the document like XElement.Parse(string) (DTD processing on: internal
+        // entities are expanded and ATTLIST defaults applied), or, with prohibitDtd, like the
+        // validating XmlReader of XmlScriptType.Validate. The text is already decoded, so the
+        // encoding declaration is ignored, except on Validate's UTF-16 stream.
+        DocPtr ParseDocument(const ustr &text, bool validating)
         {
             EnsureLibXml();
+            const auto decl = ReadXmlDeclaration(text);
+            CheckXmlVersion(decl);
+            if (validating) CheckDeclaredEncodingOnUtf16Stream(decl);
             const std::string utf8 = Utf16ToUtf8(text);
             xmlParserCtxtPtr ctxt = xmlNewParserCtxt();
             if (!ctxt) throw std::bad_alloc();
             ErrorSink sink;
             xmlCtxtSetErrorHandler(ctxt, CollectStructuredError, &sink);
-            // no XML_PARSE_NOERROR: it would also silence the structured handler
-            const int options = XML_PARSE_NONET | XML_PARSE_NOENT | XML_PARSE_IGNORE_ENC;
-            xmlDoc *doc = xmlCtxtReadMemory(ctxt, utf8.data(), static_cast<int>(utf8.size()), "ModuleConfig.xml", "UTF-8", options);
-            const bool wellFormed = ctxt->wellFormed != 0;
+            bool sawDoctype = false;
+            if (validating)
+            {
+                ctxt->_private = &sawDoctype;
+                ctxt->sax->internalSubset = StopAtDoctype;
+            }
+            // No XML_PARSE_NOERROR: it would also silence the structured handler. Entities are
+            // counted first and only then substituted (see EntityExpansionExceeds).
+            xmlDoc *doc = SafeRead(ctxt, utf8, XML_PARSE_DTDATTR);
+            bool wellFormed = ctxt->wellFormed != 0;
+            if (doc && wellFormed && !sawDoctype && DeclaresEntities(doc))
+            {
+                const bool exceeds = EntityExpansionExceeds(doc);
+                xmlFreeDoc(doc);
+                doc = nullptr;
+                if (exceeds)
+                {
+                    xmlFreeParserCtxt(ctxt);
+                    Throw("System.Xml.XmlException", kEntityLimitMessage);
+                }
+                sink.messages.clear();
+                doc = SafeRead(ctxt, utf8, XML_PARSE_NOENT | XML_PARSE_DTDATTR);
+                wellFormed = ctxt->wellFormed != 0;
+            }
             xmlFreeParserCtxt(ctxt);
             DocPtr result(doc);
+            if (sawDoctype)
+                Throw("System.Xml.XmlException",
+                      u"For security reasons DTD is prohibited in this XML document. To enable DTD processing set the "
+                      u"DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.");
             if (!doc || !wellFormed)
             {
                 ustr message = sink.messages.empty() ? ustr(u"Root element is missing.") : sink.messages.front();
                 Throw("System.Xml.XmlException", message);
             }
-            if (prohibitDtd && doc->intSubset)
-                Throw("System.Xml.XmlException",
-                      u"For security reasons DTD is prohibited in this XML document. To enable DTD processing set the "
-                      u"DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method.");
             if (!xmlDocGetRootElement(doc))
                 Throw("System.Xml.XmlException", u"Root element is missing.");
             return result;
+        }
+
+        // System.Xml's schema validation always allows the xml: attributes (xml.xsd), which the
+        // XmlScript schemas do not declare. They are taken off before libxml2 validates; an
+        // element's xml:space is kept in _private for XElement.Value's whitespace rules.
+        const char *kXmlNamespace = "http://www.w3.org/XML/1998/namespace";
+        char kSpacePreserve, kSpaceDefault;
+
+        void TakeXmlAttributes(xmlNode *n)
+        {
+            for (; n; n = n->next)
+            {
+                if (n->type != XML_ELEMENT_NODE) continue;
+                for (xmlAttr *a = n->properties; a;)
+                {
+                    xmlAttr *next = a->next;
+                    if (a->ns && a->ns->href && xmlStrcmp(a->ns->href, BAD_CAST kXmlNamespace) == 0)
+                    {
+                        xmlChar *v = xmlNodeListGetString(n->doc, a->children, 1);
+                        const std::string value = v ? reinterpret_cast<const char *>(v) : "";
+                        xmlFree(v);
+                        const std::string name = reinterpret_cast<const char *>(a->name);
+                        bool known = name == "lang" || name == "base" || name == "id";
+                        if (name == "space" && (value == "preserve" || value == "default"))
+                        {
+                            n->_private = value == "preserve" ? &kSpacePreserve : &kSpaceDefault;
+                            known = true;
+                        }
+                        if (known) xmlRemoveProp(a);
+                    }
+                    a = next;
+                }
+                TakeXmlAttributes(n->children);
+            }
+        }
+
+        bool SpacePreserved(const xmlNode *n)
+        {
+            for (; n && n->type == XML_ELEMENT_NODE; n = n->parent)
+                if (n->_private) return n->_private == &kSpacePreserve;
+            return false;
         }
 
         struct SchemaCache
@@ -135,6 +432,7 @@ namespace fomod
         // Validates and inserts defaulted attributes. Returns the error messages.
         std::vector<ustr> ValidateDocument(xmlDoc *doc, const Version &version, int major, int minor)
         {
+            TakeXmlAttributes(doc->children);
             xmlSchemaPtr schema = GetSchema(version, major, minor);
             xmlSchemaValidCtxtPtr vctxt = xmlSchemaNewValidCtxt(schema);
             ErrorSink sink;
@@ -237,8 +535,9 @@ namespace fomod
             {
                 if (c->type == XML_TEXT_NODE)
                 {
-                    // XElement.Parse drops insignificant (whitespace-only) text nodes.
-                    if (!IsXmlWhitespaceOnly(c->content))
+                    // XElement.Parse drops insignificant (whitespace-only) text nodes; under
+                    // xml:space="preserve" they are significant.
+                    if (!IsXmlWhitespaceOnly(c->content) || SpacePreserved(n))
                         out += reinterpret_cast<const char *>(c->content);
                 }
                 else if (c->type == XML_CDATA_SECTION_NODE)
@@ -763,21 +1062,45 @@ namespace fomod
             if (!ctxt) throw std::bad_alloc();
             ErrorSink sink;
             std::vector<XmlIssue> issues;
+            LineMap lines;
+            ctxt->_private = &lines;
+            ctxt->sax->startElementNs = StartElementRecordingLine;
             struct Collector
             {
                 std::vector<XmlIssue> *out;
-            } collector{&issues};
+                const LineMap *lines;
+            } collector{&issues, &lines};
             xmlCtxtSetErrorHandler(
                 ctxt,
                 [](void *ctx, const xmlError *e) {
+                    if (e && e->level == XML_ERR_WARNING) return; // a warning is not a FOMOD010 error
                     auto *c = static_cast<Collector *>(ctx);
                     c->out->push_back(XmlIssue{e ? e->line : 0, e ? e->int2 : 0, FormatError(e)});
                 },
                 &collector);
-            const int options = XML_PARSE_NONET | XML_PARSE_NOENT | XML_PARSE_IGNORE_ENC;
-            DocPtr doc(xmlCtxtReadMemory(ctxt, utf8.data(), static_cast<int>(utf8.size()), "ModuleConfig.xml", "UTF-8", options));
+            DocPtr doc(SafeRead(ctxt, utf8, XML_PARSE_DTDATTR));
             check.wellFormed = ctxt->wellFormed != 0 && doc && xmlDocGetRootElement(doc.get());
+            if (check.wellFormed && DeclaresEntities(doc.get()))
+            {
+                if (EntityExpansionExceeds(doc.get()))
+                {
+                    xmlFreeParserCtxt(ctxt);
+                    check.wellFormed = false;
+                    check.parseErrors.push_back(XmlIssue{0, 0, ustr(kEntityLimitMessage) + u" The installer rejects the script."});
+                    return check;
+                }
+                issues.clear();
+                doc.reset();
+                lines.clear();
+                doc.reset(SafeRead(ctxt, utf8, XML_PARSE_NOENT | XML_PARSE_DTDATTR));
+                check.wellFormed = ctxt->wellFormed != 0 && doc && xmlDocGetRootElement(doc.get());
+            }
             xmlFreeParserCtxt(ctxt);
+            // the installer rejects any XML version but 1.0, which libxml2 only warns about
+            const auto decl = ReadXmlDeclaration(text);
+            if (decl && decl->version && *decl->version != u"1.0")
+                issues.insert(issues.begin(), XmlIssue{1, static_cast<int>(decl->versionPos),
+                                                       u"XML version '" + *decl->version + u"' is not supported: only 1.0 is."});
             check.parseErrors = std::move(issues);
             if (!check.wellFormed)
             {
@@ -804,15 +1127,16 @@ namespace fomod
                 if (VersionIs(*check.version, m, 0)) check.versionSupported = true;
             if (!check.versionSupported) return check;
 
+            TakeXmlAttributes(doc->children);
             xmlSchemaPtr schema = GetSchema(*check.version, check.version->Major(), 0);
             xmlSchemaValidCtxtPtr vctxt = xmlSchemaNewValidCtxt(schema);
             std::vector<XmlIssue> schemaIssues;
-            Collector schemaCollector{&schemaIssues};
+            Collector schemaCollector{&schemaIssues, &lines};
             xmlSchemaSetValidStructuredErrors(
                 vctxt,
                 [](void *ctx, const xmlError *e) {
                     auto *c = static_cast<Collector *>(ctx);
-                    c->out->push_back(XmlIssue{e ? e->line : 0, e ? e->int2 : 0, FormatError(e)});
+                    c->out->push_back(XmlIssue{LineOf(e, *c->lines), e ? e->int2 : 0, FormatError(e)});
                 },
                 &schemaCollector);
             const int rc = xmlSchemaValidateDoc(vctxt, doc.get());
@@ -820,6 +1144,24 @@ namespace fomod
             if (rc != 0 && schemaIssues.empty()) schemaIssues.push_back(XmlIssue{0, 0, u"The document is not valid."});
             check.schemaErrors = std::move(schemaIssues);
             return check;
+        }
+
+        xmlDoc *ParseForInspection(const ustr &text)
+        {
+            EnsureLibXml();
+            const std::string utf8 = Utf16ToUtf8(text);
+            xmlParserCtxtPtr ctxt = xmlNewParserCtxt();
+            if (!ctxt) throw std::bad_alloc();
+            ctxt->sax->startElementNs = StartElementStoringLine;
+            xmlDoc *doc = SafeRead(ctxt, utf8, XML_PARSE_NOERROR | XML_PARSE_NOWARNING);
+            const bool wellFormed = ctxt->wellFormed != 0;
+            xmlFreeParserCtxt(ctxt);
+            if (doc && !wellFormed)
+            {
+                xmlFreeDoc(doc);
+                doc = nullptr;
+            }
+            return doc;
         }
 
         std::string FormatDocument(const ustr &text, int indent)
@@ -830,26 +1172,26 @@ namespace fomod
             if (!ctxt) throw std::bad_alloc();
             ErrorSink sink;
             xmlCtxtSetErrorHandler(ctxt, CollectStructuredError, &sink);
-            const int options = XML_PARSE_NONET | XML_PARSE_IGNORE_ENC | XML_PARSE_NOBLANKS;
-            DocPtr doc(xmlCtxtReadMemory(ctxt, utf8.data(), static_cast<int>(utf8.size()), "ModuleConfig.xml", "UTF-8", options));
+            DocPtr doc(SafeRead(ctxt, utf8, XML_PARSE_NOBLANKS));
             const bool ok = ctxt->wellFormed != 0 && doc;
             xmlFreeParserCtxt(ctxt);
             if (!ok)
                 Throw("System.Xml.XmlException", sink.messages.empty() ? ustr(u"Root element is missing.") : sink.messages.front());
-            std::string indentString(static_cast<std::size_t>(std::max(0, std::min(indent, 16))), ' ');
-            xmlChar *out = nullptr;
-            int size = 0;
-            xmlBufferPtr unused = nullptr;
-            (void)unused;
-            // libxml2 reads the indent from a global; guard it.
-            static std::mutex formatMutex;
-            std::lock_guard lock(formatMutex);
-            const char *previous = xmlTreeIndentString;
-            xmlTreeIndentString = indent == 0 ? "	" : indentString.c_str();
-            xmlDocDumpFormatMemoryEnc(doc.get(), &out, &size, "UTF-8", 1);
-            xmlTreeIndentString = previous;
-            std::string result(reinterpret_cast<const char *>(out), static_cast<std::size_t>(size));
-            xmlFree(out);
+            const std::string indentString =
+                indent == 0 ? std::string("\t") : std::string(static_cast<std::size_t>(std::clamp(indent, 0, 16)), ' ');
+            xmlBufferPtr buffer = xmlBufferCreate();
+            if (!buffer) throw std::bad_alloc();
+            xmlSaveCtxtPtr save = xmlSaveToBuffer(buffer, "UTF-8", XML_SAVE_FORMAT);
+            if (!save)
+            {
+                xmlBufferFree(buffer);
+                throw std::bad_alloc();
+            }
+            xmlSaveSetIndentString(save, indentString.c_str());
+            xmlSaveDoc(save, doc.get());
+            xmlSaveClose(save);
+            std::string result(reinterpret_cast<const char *>(xmlBufferContent(buffer)), static_cast<std::size_t>(xmlBufferLength(buffer)));
+            xmlBufferFree(buffer);
             return result;
         }
 

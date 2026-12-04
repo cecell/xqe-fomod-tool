@@ -7,6 +7,7 @@
 #include "text.hpp"
 
 #include <stdexcept>
+#include <memory>
 #include <string>
 
 namespace fomod
@@ -17,6 +18,7 @@ namespace fomod
     {
     public:
         NetException(std::string type, ustr message);
+        NetException(std::string type, ustr message, const NetException &inner);
         const char *what() const noexcept override { return m_what.c_str(); }
         const std::string &Type() const { return m_type; }
         const ustr &Message() const { return m_message; }
@@ -26,11 +28,16 @@ namespace fomod
     private:
         std::string m_type;
         ustr m_message;
+        std::shared_ptr<const NetException> m_inner;
         std::string m_what;
     };
 
     [[noreturn]] void Throw(const char *type, const ustr &message);
+    // with an InnerException
+    [[noreturn]] void Throw(const char *type, const ustr &message, const char *innerType, const ustr &innerMessage);
     [[noreturn]] void ThrowNullReference();
+    // Enumerable extension methods on a null list
+    [[noreturn]] void ThrowArgumentNullSource();
 
     // Exception.ToString() for anything thrown inside the engine.
     ustr DescribeException(const std::exception &e);

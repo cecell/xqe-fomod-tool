@@ -76,13 +76,16 @@ namespace fomod
     using SelectFn = std::function<void(int stepId, int groupId, const std::vector<int> &optionIds)>;
     using ContinueFn = std::function<void(bool forward, int currentStepId)>;
     using CancelFn = std::function<void()>;
+    // Fails the install: a selection the host passed could not be read. (The original throws
+    // out of the callback, which terminates the host process.)
+    using FailFn = std::function<void(const std::exception &)>;
 
     class UIDelegates
     {
     public:
         virtual ~UIDelegates() = default;
         virtual void StartDialog(const ustr &moduleName, const HeaderImage &image, SelectFn select, ContinueFn cont,
-                                 CancelFn cancel) = 0;
+                                 CancelFn cancel, FailFn fail) = 0;
         virtual void EndDialog() = 0;
         virtual void UpdateState(const std::vector<UiStep> &installSteps, int currentStep) = 0;
     };

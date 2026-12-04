@@ -19,16 +19,16 @@ namespace fomod
         const char16_t *kDictionaryTypeName = u"System.Collections.Generic.Dictionary`2[System.String,System.Object]";
         const char16_t *kListTypeName = u"System.Collections.Generic.List`1[System.Object]";
 
-        // JsonUtils.ReadObject: case-insensitive keys, last duplicate wins.
-        const json *GetValueOrDefault(const json &obj, const char16_t *key)
+        // JsonUtils.ReadObject: case-insensitive keys, last duplicate (in document order) wins.
+        const ordered_json *GetValueOrDefault(const ordered_json &obj, const char16_t *key)
         {
-            const json *found = nullptr;
+            const ordered_json *found = nullptr;
             for (auto it = obj.begin(); it != obj.end(); ++it)
                 if (EqualsIgnoreCase(Utf8ToUtf16(it.key()), key)) found = &it.value();
             return found;
         }
 
-        bool IsInt64(const json &v)
+        bool IsInt64(const ordered_json &v)
         {
             if (v.is_number_integer()) return v.is_number_unsigned() ? v.get<std::uint64_t>() <= static_cast<std::uint64_t>(INT64_MAX) : true;
             return false;
@@ -36,7 +36,7 @@ namespace fomod
 
         // JsonUtils.ConvertValue for numbers: long when it fits, else double, else null.
         // Returns false for "null".
-        bool NumberAsDouble(const json &v, double &out)
+        bool NumberAsDouble(const ordered_json &v, double &out)
         {
             out = v.get<double>();
             return std::isfinite(out);
@@ -59,7 +59,9 @@ namespace fomod
             for (char c : mantissa)
                 if (c != '.') digits += c;
             std::string out;
-            if (exponent >= 15 || exponent < -5)
+            // double.ToString(): scientific when the decimal point would be more than 17 digits
+            // right or more than 4 zeros left of the first digit (measured against .NET).
+            if (exponent >= 17 || exponent < -4)
             {
                 out = digits.substr(0, 1);
                 if (digits.size() > 1) out += "." + digits.substr(1);
@@ -80,7 +82,7 @@ namespace fomod
         }
 
         // Convert.ToString(object)
-        ustr ConvertToString(const json *v)
+        ustr ConvertToString(const ordered_json *v)
         {
             if (!v || v->is_null()) return ustr();
             if (v->is_string()) return JsonString(*v);
@@ -104,7 +106,7 @@ namespace fomod
         }
 
         // Convert.ToInt32(object)
-        int ConvertToInt32(const json *v)
+        int ConvertToInt32(const ordered_json *v)
         {
             if (!v || v->is_null()) return 0;
             if (v->is_boolean()) return v->get<bool>() ? 1 : 0;
@@ -124,9 +126,9 @@ namespace fomod
         }
 
         // (value as IEnumerable<object>)?.OfType<Dictionary<string, object>>() ?? []
-        std::vector<const json *> DictionaryItems(const json *v)
+        std::vector<const ordered_json *> DictionaryItems(const ordered_json *v)
         {
-            std::vector<const json *> out;
+            std::vector<const ordered_json *> out;
             if (!v || !v->is_array()) return out;
             for (const auto &item : *v)
                 if (item.is_object()) out.push_back(&item);
@@ -134,7 +136,7 @@ namespace fomod
         }
     }
 
-    OptionsPreset ConvertPreset(const json &root)
+    OptionsPreset ConvertPreset(const ordered_json &root)
     {
         if (!root.is_array())
             Throw("System.ArgumentException", u"JSON root must be an array.");
@@ -145,11 +147,11 @@ namespace fomod
                 Throw("System.ArgumentException", u"Each array element must be an object.");
             OptionsPresetStep s;
             s.name = ConvertToString(GetValueOrDefault(step, u"name"));
-            for (const json *group : DictionaryItems(GetValueOrDefault(step, u"groups")))
+            for (const ordered_json *group : DictionaryItems(GetValueOrDefault(step, u"groups")))
             {
                 OptionsPresetGroup g;
                 g.name = ConvertToString(GetValueOrDefault(*group, u"name"));
-                for (const json *choice : DictionaryItems(GetValueOrDefault(*group, u"choices")))
+                for (const ordered_json *choice : DictionaryItems(GetValueOrDefault(*group, u"choices")))
                 {
                     OptionsPresetChoice c;
                     c.name = ConvertToString(GetValueOrDefault(*choice, u"name"));
@@ -343,7 +345,30 @@ namespace fomod
             void Run();
 
         private:
-            std::recursive_mutex m_mutex;
+            // The original takes no lock. This one keeps the executor's state consistent, and is
+            // released while the host's dialog callbacks run (CallHost): a host may wait inside
+            // UpdateState for another thread that selects or continues.
+            std::mutex m_mutex;
+            std::unique_lock<std::mutex> *m_lock = nullptr; // the holder's lock, while held
+
+            template <typename F>
+            void CallHost(F &&call)
+            {
+                std::unique_lock<std::mutex> *mine = m_lock;
+                mine->unlock();
+                struct Relock
+                {
+                    Executor *self;
+                    std::unique_lock<std::mutex> *lock;
+                    ~Relock()
+                    {
+                        lock->lock();
+                        self->m_lock = lock;
+                    }
+                } relock{this, mine};
+                call();
+            }
+
             std::shared_ptr<Mod> m_mod;
             std::shared_ptr<XmlScript> m_script;
             std::shared_ptr<CoreDelegates> m_delegates;
@@ -608,14 +633,14 @@ namespace fomod
                     }
                     ui[i].groups = std::move(groups);
                 }
-                D().ui().UpdateState(ui, stepIdx);
+                CallHost([&] { D().ui().UpdateState(ui, stepIdx); });
             }
 
             void ProcessStep(int stepIdx)
             {
                 if (stepIdx == -1)
                 {
-                    D().ui().EndDialog();
+                    CallHost([&] { D().ui().EndDialog(); });
                     ExecutionResult r;
                     r.instructions = CollectInstructions();
                     Complete(std::move(r));
@@ -630,7 +655,8 @@ namespace fomod
             // ---- UI callbacks ------------------------------------------------------------------
             void OnSelect(int stepId, int groupId, const std::vector<int> &optionIds)
             {
-                std::lock_guard lock(m_mutex);
+                std::unique_lock lock(m_mutex);
+                m_lock = &lock;
                 try
                 {
                     auto &groups = StepAt(stepId).OptionGroups();
@@ -660,12 +686,15 @@ namespace fomod
 
             void OnContinue(bool forward, int currentStep)
             {
-                std::lock_guard lock(m_mutex);
+                std::unique_lock lock(m_mutex);
+                m_lock = &lock;
                 try
                 {
                     if (currentStep != -1 && m_stepIdx != currentStep) return;
                     m_stepIdx = forward ? FindNextIdx(m_stepIdx) : FindPrevIdx(m_stepIdx);
-                    if (m_completed) return; // TaskCompletionSource already completed
+                    // After completion the original still shows the step; finishing again would
+                    // throw from its TaskCompletionSource (and terminate the host).
+                    if (m_completed && m_stepIdx == -1) return;
                     ProcessStep(m_stepIdx);
                 }
                 catch (const std::exception &e)
@@ -674,9 +703,17 @@ namespace fomod
                 }
             }
 
+            void OnFail(const std::exception &e)
+            {
+                std::unique_lock lock(m_mutex);
+                m_lock = &lock;
+                Fail(e);
+            }
+
             void OnCancel()
             {
-                std::lock_guard lock(m_mutex);
+                std::unique_lock lock(m_mutex);
+                m_lock = &lock;
                 ExecutionResult r;
                 r.kind = ExecutionResult::Kind::Canceled;
                 Complete(std::move(r));
@@ -685,7 +722,8 @@ namespace fomod
 
         void Executor::Run()
         {
-            std::lock_guard lock(m_mutex);
+            std::unique_lock lock(m_mutex);
+            m_lock = &lock;
             XmlScript &script = *m_script;
             if (script.modPrerequisites && !script.modPrerequisites->GetIsFulfilled(m_state, D()))
             {
@@ -724,22 +762,23 @@ namespace fomod
 
             m_stepIdx = FindNextIdx(-1);
 
-            std::weak_ptr<Executor> weak = shared_from_this();
-            SelectFn select = [weak](int stepId, int groupId, const std::vector<int> &ids) {
-                if (auto self = weak.lock()) self->OnSelect(stepId, groupId, ids);
-            };
-            ContinueFn cont = [weak](bool forward, int current) {
-                if (auto self = weak.lock()) self->OnContinue(forward, current);
-            };
-            CancelFn cancel = [weak]() {
-                if (auto self = weak.lock()) self->OnCancel();
-            };
+            // The callbacks keep the executor alive, like the original's GCHandle: a host may still
+            // drive the dialog after the install completed (bindings.cpp releases them once the
+            // install is over and the handler disposed).
+            std::shared_ptr<Executor> self = shared_from_this();
+            SelectFn select = [self](int stepId, int groupId, const std::vector<int> &ids) { self->OnSelect(stepId, groupId, ids); };
+            ContinueFn cont = [self](bool forward, int current) { self->OnContinue(forward, current); };
+            CancelFn cancel = [self]() { self->OnCancel(); };
+            FailFn fail = [self](const std::exception &e) { self->OnFail(e); };
 
             HeaderImage image;
             image.path = IsNullOrEmpty(header.imagePath) ? nstr() : nstr(path::Combine(prefix, *header.imagePath));
             image.showFade = header.ShowFade();
             image.height = header.height;
-            D().ui().StartDialog(header.title ? *header.title : ustr(), image, std::move(select), std::move(cont), std::move(cancel));
+            CallHost([&] {
+                D().ui().StartDialog(header.title ? *header.title : ustr(), image, std::move(select), std::move(cont), std::move(cancel),
+                                     std::move(fail));
+            });
             ProcessStep(m_stepIdx);
         }
     }

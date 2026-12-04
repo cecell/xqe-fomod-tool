@@ -17,13 +17,25 @@
 namespace fomod
 {
     using json = nlohmann::json;
+    using ordered_json = nlohmann::ordered_json; // keeps document order (presets)
 
-    // Parses UTF-16 JSON text; throws NetException(System.Text.Json.JsonException) on error.
-    json ParseJson(uview text, const char *what);
-    // JSON string array -> list; JSON null -> nullopt. Non-string items become empty strings.
-    std::optional<std::vector<ustr>> ParseStringArray(uview text, const char *what);
-    std::optional<std::vector<int>> ParseIntArray(uview text, const char *what);
+    // BUTR.NativeAOT.Shared's DeserializeJson: UTF-16 text to JSON. A malformed document is a
+    // JsonDeserializationException (naming the caller and the target type) with the
+    // JsonException inside; a lone surrogate fails the UTF-8 conversion first
+    // (ArgumentException).
+    json ParseJson(uview text, const char *caller, const char *typeName);
+    ordered_json ParseOrderedJson(uview text, const char *caller, const char *typeName);
+    // string[]: JSON null -> nullopt; a null item becomes NullItem().
+    std::optional<std::vector<ustr>> ParseStringArray(uview text, const char *caller);
+    std::optional<std::vector<int>> ParseIntArray(uview text, const char *caller);
     ustr JsonString(const json &j); // j must be a string
+    ustr JsonString(const ordered_json &j);
+
+    // A null item of a deserialised string[]. It cannot be a real item: input with a lone
+    // surrogate is rejected. Code that would dereference the item throws
+    // NullReferenceException (IsNullItem).
+    const ustr &NullItem();
+    bool IsNullItem(const ustr &s);
 
     class JsonWriter
     {

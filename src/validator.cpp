@@ -158,10 +158,7 @@ namespace fomod
 
         DocPtr ParseForWalk(const ustr &text)
         {
-            const std::string utf8 = Utf16ToUtf8(text);
-            return DocPtr(xmlReadMemory(utf8.data(), static_cast<int>(utf8.size()), "ModuleConfig.xml", "UTF-8",
-                                        XML_PARSE_NONET | XML_PARSE_IGNORE_ENC | XML_PARSE_NOERROR | XML_PARSE_NOWARNING |
-                                            XML_PARSE_BIG_LINES));
+            return DocPtr(xmlscript::ParseForInspection(text));
         }
 
         bool Is(const xmlNode *n, const char *name)
@@ -180,6 +177,8 @@ namespace fomod
 
         int Line(const xmlNode *n)
         {
+            // ParseForInspection records each element's line (libxml2's own stops at 65535)
+            if (n && n->type == XML_ELEMENT_NODE && n->_private) return static_cast<int>(reinterpret_cast<std::intptr_t>(n->_private));
             return static_cast<int>(xmlGetLineNo(n));
         }
 
@@ -207,11 +206,6 @@ namespace fomod
             ustr out = v ? Utf8ToUtf16(reinterpret_cast<const char *>(v)) : ustr();
             xmlFree(v);
             return out;
-        }
-
-        ustr Name(const xmlNode *n)
-        {
-            return Utf8ToUtf16(reinterpret_cast<const char *>(n->name));
         }
 
         ustr NormalizeSeparators(uview p)

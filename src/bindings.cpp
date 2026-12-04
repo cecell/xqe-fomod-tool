@@ -16,12 +16,19 @@
 #define FOMOD_EXPORT_ADDITION
 
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <mutex>
+#include <system_error>
 #include <thread>
 #include <unordered_set>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using namespace ModInstaller::Native;
 
@@ -47,20 +54,16 @@ namespace fomod::abi
         return p;
     }
 
-    void Free(void *p)
+    bool Free(void *p)
     {
-        if (!p) return;
+        if (!p) return true;
         {
             std::lock_guard lock(g_allocMutex);
-            if (Live().erase(p) == 0)
-            {
-                // The original throws AllocationException("Deallocating an untracked pointer!")
-                // and leaves the memory alone.
-                logger::Log(logger::Level::Error, u"common_dealloc", u"Deallocation: Deallocating an untracked pointer!");
-                return;
-            }
+            // An untracked pointer is left alone (the original throws).
+            if (Live().erase(p) == 0) return false;
         }
         std::free(p);
+        return true;
     }
 
     int AliveCount()
@@ -103,6 +106,33 @@ namespace fomod::abi
     return_value_ptr *PtrError(uview e) { return Create<return_value_ptr>(CopyString(e), nullptr); }
     return_value_async *AsyncValue() { return Create<return_value_async>(nullptr); }
     return_value_async *AsyncError(uview e) { return Create<return_value_async>(CopyString(e)); }
+
+    // ---- how the original logs a host callback's result (IReturnValueSpanFormattable) -----
+    ustr Describe(const return_value_void *r)
+    {
+        return r && r->error ? ReadString(r->error) : ustr();
+    }
+
+    ustr Describe(const return_value_string *r)
+    {
+        if (!r) return ustr();
+        return r->error ? ReadString(r->error) : ReadString(r->value);
+    }
+
+    ustr Describe(const return_value_json *r)
+    {
+        if (!r) return ustr();
+        return r->error ? ReadString(r->error) : ReadString(r->value);
+    }
+
+    ustr Describe(const return_value_data *r)
+    {
+        if (!r) return ustr();
+        if (r->error) return ReadString(r->error);
+        char text[64];
+        std::snprintf(text, sizeof text, "(%llx, %d)", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(r->value)), r->length);
+        return FromAscii(text);
+    }
 
     // ---- consuming owned values returned by host callbacks -------------------------------
     [[noreturn]] void ThrowNativeCall(char16_t *error)
@@ -198,6 +228,7 @@ namespace fomod
             SelectFn select;
             ContinueFn cont;
             CancelFn cancel;
+            FailFn fail;
         };
 
         std::mutex g_dialogMutex;
@@ -211,79 +242,141 @@ namespace fomod
             return it == g_dialogs.end() ? nullptr : it->second;
         }
 
-        // Consumes the owned result the host passes alongside a dialog callback.
-        bool AcceptCallbackResult(const char16_t *what, return_value_void *pResult)
+        // The start of the original's dialog callbacks: LogCallbackMethod(pResult) logs the
+        // result, the owner is checked, then the result is logged again and consumed. A failure
+        // is logged and (in the original) rethrown, which terminates the host process; here the
+        // callback returns instead.
+        std::shared_ptr<DialogCallbacks> EnterDialogCallback(logger::Scope &log, param_ptr *owner, return_value_void *pResult)
         {
+            log.Result(Describe(pResult));
+            if (!owner)
+            {
+                log.Exception(NetException("System.ArgumentNullException", u"Value cannot be null. (Parameter 'pOwner')"));
+                return nullptr;
+            }
+            auto dialog = FindDialog(owner);
+            if (!dialog)
+            {
+                log.Exception(NetException("System.InvalidOperationException", u"Invalid GCHandle."));
+                return nullptr;
+            }
             try
             {
+                log.Result(Describe(pResult));
                 TakeVoid(pResult);
-                return true;
             }
             catch (const std::exception &e)
             {
-                logger::Log(logger::Level::Error, what, DescribeException(e));
-                return false;
+                log.Exception(e);
+                return nullptr;
             }
+            return dialog;
         }
 
         void __cdecl StartDialogSelectCallback(param_ptr *owner, param_int stepId, param_int groupId, param_json *optionIds,
                                                return_value_void *pResult)
         {
-            const auto dialog = FindDialog(owner);
-            if (!dialog)
-            {
-                logger::Log(logger::Level::Error, u"StartDialogSelectCallback", u"Invalid GCHandle.");
-                return;
-            }
-            if (!AcceptCallbackResult(u"StartDialogSelectCallback", pResult)) return;
+            logger::Scope log(u"StartDialogSelectCallback");
+            const auto dialog = EnterDialogCallback(log, owner, pResult);
+            if (!dialog) return;
             try
             {
-                const auto ids = ParseIntArray(ReadString(optionIds), "StartDialogSelectCallback");
-                if (!ids) Throw("System.ArgumentNullException", u"Value cannot be null. (Parameter 'collection')");
+                std::optional<std::vector<int>> ids;
+                try
+                {
+                    ids = ParseIntArray(ReadString(optionIds), "StartDialogSelectCallback");
+                    if (!ids) Throw("System.ArgumentNullException", u"Value cannot be null. (Parameter 'collection')");
+                }
+                catch (const std::exception &e)
+                {
+                    // The original throws out of the callback and the host process terminates;
+                    // here the install fails with the error instead.
+                    log.Exception(e);
+                    dialog->fail(e);
+                    return;
+                }
                 dialog->select(stepId, groupId, *ids);
             }
             catch (const std::exception &e)
             {
-                logger::Log(logger::Level::Error, u"StartDialogSelectCallback", DescribeException(e));
+                log.Exception(e);
             }
         }
 
         void __cdecl StartDialogContinueCallback(param_ptr *owner, param_bool forward, param_int currentStepId, return_value_void *pResult)
         {
-            const auto dialog = FindDialog(owner);
-            if (!dialog)
-            {
-                logger::Log(logger::Level::Error, u"StartDialogContinueCallback", u"Invalid GCHandle.");
-                return;
-            }
-            if (!AcceptCallbackResult(u"StartDialogContinueCallback", pResult)) return;
+            logger::Scope log(u"StartDialogContinueCallback");
+            const auto dialog = EnterDialogCallback(log, owner, pResult);
+            if (!dialog) return;
             try
             {
                 dialog->cont(forward == 1, currentStepId);
             }
             catch (const std::exception &e)
             {
-                logger::Log(logger::Level::Error, u"StartDialogContinueCallback", DescribeException(e));
+                log.Exception(e);
             }
         }
 
         void __cdecl StartDialogCancelCallback(param_ptr *owner, return_value_void *pResult)
         {
-            const auto dialog = FindDialog(owner);
-            if (!dialog)
-            {
-                logger::Log(logger::Level::Error, u"StartDialogCancelCallback", u"Invalid GCHandle.");
-                return;
-            }
-            if (!AcceptCallbackResult(u"StartDialogCancelCallback", pResult)) return;
+            logger::Scope log(u"StartDialogCancelCallback");
+            const auto dialog = EnterDialogCallback(log, owner, pResult);
+            if (!dialog) return;
             try
             {
                 dialog->cancel();
             }
             catch (const std::exception &e)
             {
-                logger::Log(logger::Level::Error, u"StartDialogCancelCallback", DescribeException(e));
+                log.Exception(e);
             }
+        }
+
+        // Runs work on a new detached thread, like Task.ContinueWith. On Windows the thread holds a
+        // reference to this library and drops it with FreeLibraryAndExitThread, so a host that
+        // unloads the library as soon as the completion callback returns cannot pull the code
+        // out from under the finishing thread.
+        void RunDetached(std::function<void()> work)
+        {
+#ifdef _WIN32
+            HMODULE self = nullptr;
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&RunDetached), &self);
+            auto *task = new std::pair<std::function<void()>, HMODULE>(std::move(work), self);
+            const auto proc = [](LPVOID p) -> DWORD {
+                auto *t = static_cast<std::pair<std::function<void()>, HMODULE> *>(p);
+                const HMODULE module = t->second;
+                try
+                {
+                    t->first();
+                }
+                catch (...)
+                {
+                }
+                delete t;
+                if (module) FreeLibraryAndExitThread(module, 0);
+                return 0;
+            };
+            HANDLE thread = CreateThread(nullptr, 0, proc, task, 0, nullptr);
+            if (thread)
+                CloseHandle(thread);
+            else
+            {
+                delete task;
+                if (self) FreeLibrary(self);
+                throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "CreateThread");
+            }
+#else
+            std::thread([work = std::move(work)] {
+                try
+                {
+                    work();
+                }
+                catch (...)
+                {
+                }
+            }).detach();
+#endif
         }
 
         // ---- the handler (NativeCoreDelegatesHandler) ----------------------------------------
@@ -301,6 +394,21 @@ namespace fomod
             {
                 std::lock_guard lock(g_dialogMutex);
                 for (auto id : m_dialogIds) g_dialogs.erase(id);
+            }
+
+            // The dialog callbacks keep the executor, and so this handler, alive. They are
+            // released once the handler is disposed and its install is over; until then a host
+            // may still call them, as with the original (whose GCHandle is never freed).
+            void MarkDisposed()
+            {
+                m_disposed = true;
+                ReleaseDialogsIfDone();
+            }
+
+            void MarkInstallCompleted()
+            {
+                m_installCompleted = true;
+                ReleaseDialogsIfDone();
             }
 
             PluginDelegates &plugin() override { return *this; }
@@ -352,7 +460,8 @@ namespace fomod
             }
 
             // UIDelegates
-            void StartDialog(const ustr &moduleName, const HeaderImage &image, SelectFn select, ContinueFn cont, CancelFn cancel) override
+            void StartDialog(const ustr &moduleName, const HeaderImage &image, SelectFn select, ContinueFn cont, CancelFn cancel,
+                             FailFn fail) override
             {
                 logger::Scope log(u"StartDialog");
                 if (m_currentDialog != 0)
@@ -360,7 +469,8 @@ namespace fomod
                 const std::uintptr_t id = g_nextId.fetch_add(16);
                 {
                     std::lock_guard lock(g_dialogMutex);
-                    g_dialogs[id] = std::make_shared<DialogCallbacks>(DialogCallbacks{std::move(select), std::move(cont), std::move(cancel)});
+                    g_dialogs[id] = std::make_shared<DialogCallbacks>(
+                        DialogCallbacks{std::move(select), std::move(cont), std::move(cancel), std::move(fail)});
                 }
                 m_currentDialog = id;
                 m_dialogIds.push_back(id);
@@ -368,8 +478,10 @@ namespace fomod
                 ustr imageJson = SerializeHeaderImage(image);
                 try
                 {
-                    TakeVoid(m_startDialog(m_owner, name.data(), imageJson.data(), reinterpret_cast<param_ptr *>(id),
-                                           &StartDialogSelectCallback, &StartDialogContinueCallback, &StartDialogCancelCallback));
+                    return_value_void *r = m_startDialog(m_owner, name.data(), imageJson.data(), reinterpret_cast<param_ptr *>(id),
+                                                         &StartDialogSelectCallback, &StartDialogContinueCallback, &StartDialogCancelCallback);
+                    log.Result(Describe(r));
+                    TakeVoid(r);
                 }
                 catch (const std::exception &e)
                 {
@@ -385,7 +497,9 @@ namespace fomod
                 logger::Scope log(u"EndDialog");
                 try
                 {
-                    TakeVoid(m_endDialog(m_owner));
+                    return_value_void *r = m_endDialog(m_owner);
+                    log.Result(Describe(r));
+                    TakeVoid(r);
                 }
                 catch (const std::exception &e)
                 {
@@ -399,7 +513,9 @@ namespace fomod
                 ustr json = SerializeInstallerSteps(installSteps);
                 try
                 {
-                    TakeVoid(m_updateState(m_owner, json.data(), currentStep));
+                    return_value_void *r = m_updateState(m_owner, json.data(), currentStep);
+                    log.Result(Describe(r));
+                    TakeVoid(r);
                 }
                 catch (const std::exception &e)
                 {
@@ -414,7 +530,9 @@ namespace fomod
                 logger::Scope log(what);
                 try
                 {
-                    return TakeString(call());
+                    return_value_string *r = call();
+                    log.Result(Describe(r));
+                    return TakeString(r);
                 }
                 catch (const std::exception &e)
                 {
@@ -444,6 +562,21 @@ namespace fomod
             std::optional<std::vector<ustr>> m_presentCache;
             std::uintptr_t m_currentDialog = 0;
             std::vector<std::uintptr_t> m_dialogIds;
+            std::atomic<bool> m_disposed = false, m_installCompleted = false;
+
+            void ReleaseDialogsIfDone()
+            {
+                if (!m_disposed || !m_installCompleted) return;
+                std::vector<std::shared_ptr<DialogCallbacks>> released; // destroyed outside the lock
+                std::lock_guard lock(g_dialogMutex);
+                for (auto id : m_dialogIds)
+                    if (const auto it = g_dialogs.find(id); it != g_dialogs.end())
+                    {
+                        released.push_back(std::move(it->second));
+                        g_dialogs.erase(it);
+                    }
+                m_dialogIds.clear();
+            }
         };
 
         std::mutex g_handlerMutex;
@@ -471,7 +604,9 @@ namespace fomod
                 ustr copy(filePath);
                 try
                 {
-                    return TakeData(m_readFile(m_owner, copy.data(), offset, length));
+                    return_value_data *r = m_readFile(m_owner, copy.data(), offset, length);
+                    log.Result(Describe(r));
+                    return TakeData(r);
                 }
                 catch (const std::exception &e)
                 {
@@ -528,9 +663,23 @@ namespace ModInstaller::Native
             }
         }
 
+        // No exception leaves an export (each body catches everything): out of memory while
+        // logging or allocating becomes the export's failure value.
         void __cdecl common_dealloc(param_ptr *ptr)
         {
-            abi::Free(ptr);
+            try
+            {
+                if (abi::Free(ptr)) return;
+                // catch: LogMethod(ptr).LogException(e), a scope that is never ended
+                logger::Scope log(u"CommonDealloc", false);
+                char hex[32];
+                std::snprintf(hex, sizeof hex, "0x%llX", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(ptr)));
+                log.Parameters(FromAscii(hex));
+                log.Exception(NetException("BUTR.NativeAOT.Shared.AllocationException", u"Deallocating an untracked pointer!"));
+            }
+            catch (...)
+            {
+            }
         }
 
         int32_t __cdecl common_alloc_alive_count()
@@ -540,8 +689,16 @@ namespace ModInstaller::Native
 
         int32_t __cdecl set_default_file_system_callbacks()
         {
-            filesystem::SetInstance(std::make_shared<DefaultFileSystem>());
-            return 0;
+            try
+            {
+                logger::Scope log(u"SetDefaultFileSystemCallbacks");
+                filesystem::SetInstance(std::make_shared<DefaultFileSystem>());
+                return 0;
+            }
+            catch (...)
+            {
+                return -1;
+            }
         }
 
         int32_t __cdecl set_file_system_callbacks(param_ptr *p_owner,
@@ -549,32 +706,83 @@ namespace ModInstaller::Native
                                                    return_value_json *(__cdecl p_read_directory_file_list)(param_ptr *, param_string *, param_string *, param_int),
                                                    return_value_json *(__cdecl p_read_directory_list)(param_ptr *, param_string *))
         {
-            filesystem::SetInstance(std::make_shared<CallbackFileSystem>(p_owner, p_read_file_content, p_read_directory_file_list,
-                                                                         p_read_directory_list));
-            return 0;
+            try
+            {
+                logger::Scope log(u"SetFileSystemCallbacks");
+                if (!p_read_file_content || !p_read_directory_file_list || !p_read_directory_list)
+                {
+                    // Marshal.GetDelegateForFunctionPointer
+                    log.Exception(NetException("System.ArgumentNullException", u"Value cannot be null. (Parameter 'ptr')"));
+                    return -1;
+                }
+                filesystem::SetInstance(std::make_shared<CallbackFileSystem>(p_owner, p_read_file_content, p_read_directory_file_list,
+                                                                             p_read_directory_list));
+                return 0;
+            }
+            catch (...)
+            {
+                return -1;
+            }
         }
 
+        // (the original's method for this export is named SetLoggingCallbacks too)
         int32_t __cdecl set_default_logging_callbacks()
         {
-            logger::SetDefault();
-            return 0;
+            try
+            {
+                logger::Scope log(u"SetLoggingCallbacks");
+                logger::SetDefault();
+                return 0;
+            }
+            catch (...)
+            {
+                return -1;
+            }
         }
 
         int32_t __cdecl set_logging_callbacks(param_ptr *p_owner, param_int(__cdecl p_log)(param_ptr *, param_int, param_string *))
         {
-            logger::SetCallback(p_owner, p_log);
-            return 0;
+            try
+            {
+                // "Started" goes to the previous logger, "Finished" to the new one
+                logger::Scope log(u"SetLoggingCallbacks");
+                if (!p_log)
+                {
+                    log.Exception(NetException("System.ArgumentNullException", u"Value cannot be null. (Parameter 'ptr')"));
+                    return -1;
+                }
+                logger::SetCallback(p_owner, p_log);
+                return 0;
+            }
+            catch (...)
+            {
+                return -1;
+            }
         }
 
         int32_t __cdecl dispose_default_logger()
         {
-            logger::Dispose();
-            return 0;
+            try
+            {
+                logger::Scope log(u"DisposeDefaultLogger");
+                logger::Dispose();
+                return 0;
+            }
+            catch (...)
+            {
+                return -1;
+            }
         }
 
         void __cdecl log_message(param_int level, param_string *message)
         {
-            logger::External(level, abi::ReadString(message));
+            try
+            {
+                logger::External(level, abi::ReadString(message));
+            }
+            catch (...)
+            {
+            }
         }
 
         return_value_ptr *__cdecl create_handler(
@@ -592,6 +800,16 @@ namespace ModInstaller::Native
             logger::Scope log(u"CreateHandler");
             try
             {
+                // Marshal.GetDelegateForFunctionPointer on each callback
+                const void *callbacks[] = {reinterpret_cast<const void *>(p_plugins_get_all),
+                                           reinterpret_cast<const void *>(p_context_get_app_version),
+                                           reinterpret_cast<const void *>(p_context_get_current_game_version),
+                                           reinterpret_cast<const void *>(p_context_get_extender_version),
+                                           reinterpret_cast<const void *>(p_ui_start_dialog),
+                                           reinterpret_cast<const void *>(p_ui_end_dialog),
+                                           reinterpret_cast<const void *>(p_ui_update_state)};
+                for (const void *cb : callbacks)
+                    if (!cb) Throw("System.ArgumentNullException", u"Value cannot be null. (Parameter 'ptr')");
                 auto handler = std::make_shared<NativeHandler>(p_owner, p_plugins_get_all, p_context_get_app_version,
                                                                p_context_get_current_game_version, p_context_get_extender_version,
                                                                p_ui_start_dialog, p_ui_end_dialog, p_ui_update_state);
@@ -611,17 +829,25 @@ namespace ModInstaller::Native
 
         return_value_void *__cdecl dispose_handler(param_ptr *p_handle)
         {
-            logger::Scope log(u"DisposeHandler");
-            std::shared_ptr<NativeHandler> handler;
+            try
             {
-                std::lock_guard lock(g_handlerMutex);
-                const auto it = g_handlers.find(reinterpret_cast<std::uintptr_t>(p_handle));
-                if (p_handle == nullptr || it == g_handlers.end())
-                    return abi::VoidError(u"Handler is null or wrong!");
-                handler = it->second;
-                g_handlers.erase(it);
+                logger::Scope log(u"DisposeHandler");
+                std::shared_ptr<NativeHandler> handler;
+                {
+                    std::lock_guard lock(g_handlerMutex);
+                    const auto it = g_handlers.find(reinterpret_cast<std::uintptr_t>(p_handle));
+                    if (p_handle == nullptr || it == g_handlers.end())
+                        return abi::VoidError(u"Handler is null or wrong!");
+                    handler = it->second;
+                    g_handlers.erase(it);
+                }
+                handler->MarkDisposed();
+                return abi::VoidValue();
             }
-            return abi::VoidValue();
+            catch (...)
+            {
+                return nullptr;
+            }
         }
 
         return_value_json *__cdecl test_supported(param_json *p_mod_archive_file_list, param_json *p_allowed_types)
@@ -633,6 +859,8 @@ namespace ModInstaller::Native
                                                            : std::nullopt;
                 const auto allowed = p_allowed_types ? ParseStringArray(abi::ReadString(p_allowed_types), "TestSupported")
                                                      : std::nullopt;
+                // modArchiveFileList.ToList(), allowedTypes.ToList()
+                if (!files || !allowed) ThrowArgumentNullSource();
                 const SupportedResult result = TestSupported(files, allowed);
                 return abi::JsonValue(SerializeSupportedResult(result.supported, result.requiredFiles));
             }
@@ -681,35 +909,24 @@ namespace ModInstaller::Native
                 if (!handler) return abi::AsyncError(u"Handler is null or wrong!");
 
                 InstallRequest request;
-                if (p_mod_archive_file_list)
-                {
-                    auto files = ParseStringArray(abi::ReadString(p_mod_archive_file_list), "Install");
-                    if (!files) ThrowNullReference();
-                    request.modArchiveFileList = std::move(*files);
-                }
-                else
-                    ThrowNullReference();
-                if (p_stop_patterns)
-                {
-                    auto stops = ParseStringArray(abi::ReadString(p_stop_patterns), "Install");
-                    if (!stops) ThrowNullReference();
-                    request.stopPatterns = std::move(*stops);
-                }
-                else
-                    ThrowNullReference();
+                auto files = p_mod_archive_file_list ? ParseStringArray(abi::ReadString(p_mod_archive_file_list), "Install") : std::nullopt;
+                auto stops = p_stop_patterns ? ParseStringArray(abi::ReadString(p_stop_patterns), "Install") : std::nullopt;
                 if (p_plugin_path) request.pluginPath = abi::ReadString(p_plugin_path);
                 request.scriptPath = abi::ReadString(p_script_path);
-                if (p_preset)
-                {
-                    json preset = ParseJson(abi::ReadString(p_preset), "Install");
-                    if (!preset.is_null()) request.preset = std::move(preset);
-                }
+                // a JSON null preset is a JsonDocument whose root is null, not "no preset"
+                if (p_preset) request.preset = ParseOrderedJson(abi::ReadString(p_preset), "Install", "System.Text.Json.JsonDocument");
+                // modArchiveFileList.ToList(), stopPatterns.ToList()
+                if (!files || !stops) ThrowArgumentNullSource();
+                request.modArchiveFileList = std::move(*files);
+                request.stopPatterns = std::move(*stops);
                 request.preselect = preselect == 1;
                 request.validate = validate == 1;
 
                 auto once = std::make_shared<std::atomic<bool>>(false);
-                Install(std::move(request), handler, [p_callback, p_callback_handler, once](InstallOutcome outcome) {
+                std::weak_ptr<NativeHandler> weakHandler = handler;
+                Install(std::move(request), handler, [p_callback, p_callback_handler, once, weakHandler](InstallOutcome outcome) {
                     if (once->exchange(true)) return;
+                    if (const auto h = weakHandler.lock()) h->MarkInstallCompleted();
                     return_value_json *result = nullptr;
                     switch (outcome.kind)
                     {
@@ -717,16 +934,19 @@ namespace ModInstaller::Native
                         result = abi::JsonValue(SerializeInstallResult(outcome.message, outcome.instructions));
                         break;
                     case InstallOutcome::Kind::Canceled:
-                        logger::Log(logger::Level::Information, u"Install_Callback", u"Installation cancelled");
                         result = abi::JsonValue(std::nullopt);
                         break;
                     case InstallOutcome::Kind::Error:
-                        logger::Log(logger::Level::Error, u"Install_Callback", outcome.error);
                         result = abi::JsonError(outcome.error);
                         break;
                     }
-                    // Like Task.ContinueWith, deliver the result from another thread.
-                    std::thread([p_callback, p_callback_handler, result] { p_callback(p_callback_handler, result); }).detach();
+                    // Like Task.ContinueWith: delivered from another thread, logged around the call.
+                    RunDetached([p_callback, p_callback_handler, result, kind = outcome.kind, error = outcome.error] {
+                        logger::Scope callbackLog(u"Install_Callback");
+                        p_callback(p_callback_handler, result);
+                        if (kind == InstallOutcome::Kind::Error) callbackLog.ExceptionText(error);
+                        else if (kind == InstallOutcome::Kind::Canceled) callbackLog.Message(u"Installation cancelled");
+                    });
                 });
                 return abi::AsyncValue();
             }
