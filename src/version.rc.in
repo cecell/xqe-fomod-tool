@@ -1,9 +1,8 @@
 #include <winver.h>
 
-#ifndef FOMOD_VERSION_RC
-#define FOMOD_VERSION_RC 0,13,4,0
-#define FOMOD_VERSION_STR "0.13.4"
-#endif
+// Generated into the build directory from project(... VERSION) in CMakeLists.txt.
+#define FOMOD_VERSION_RC @FOMOD_RC_VERSION@
+#define FOMOD_VERSION_STR "@PROJECT_VERSION@"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION FOMOD_VERSION_RC

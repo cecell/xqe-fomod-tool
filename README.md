@@ -19,6 +19,7 @@ current Arch); nothing else needs to be installed.
 fomod-tool validate <archive|folder> [--json] [--stop-patterns <file>] [--no-lint] [--strict]
 fomod-tool lint <file.xml|archive|folder> [--json] [--no-schema] [--strict]
 fomod-tool format <file.xml> [--indent N] [--write]
+fomod-tool --version
 ```
 
 Archives are anything libarchive reads (zip, 7z, rar, tar...). Exit code: 0 = no errors

@@ -1,6 +1,6 @@
 {
   "name": "xqe-fomod-tool",
-  "version-string": "0.13.4",
+  "version-string": "0.90",
   "description": "C++ port of ModInstaller.Native (FOMOD XML installer) with a FOMOD validator and linter",
   "license": "GPL-3.0-only",
   "builtin-baseline": "94a541197763a4f449a1b91478df48c0584a6256",

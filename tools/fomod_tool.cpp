@@ -51,7 +51,8 @@ namespace
         std::cerr << "usage:\n"
                      "  fomod-tool validate <archive|folder> [--json] [--stop-patterns <file>] [--no-lint] [--strict]\n"
                      "  fomod-tool lint <file.xml|archive|folder> [--json] [--no-schema] [--strict]\n"
-                     "  fomod-tool format <file.xml> [--indent N] [--write]\n";
+                     "  fomod-tool format <file.xml> [--indent N] [--write]\n"
+                     "  fomod-tool --version\n";
         return 2;
     }
 
@@ -228,6 +229,11 @@ int main(int argc, char **argv)
     const std::vector<std::string> args(all.begin() + 2, all.end());
     try
     {
+        if (command == "--version" || command == "version")
+        {
+            Out("fomod-tool " FOMOD_TOOL_VERSION "\n");
+            return 0;
+        }
         if (command == "validate") return Validate(args);
         if (command == "lint") return Lint(args);
         if (command == "format") return Format(args);
