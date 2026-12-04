@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 # Dependencies come from vcpkg (manifest mode, vcpkg.json). Triplets:
 #   Windows: x64-windows-static (static CRT, the DLL has no runtime dependencies)
 #   Linux:   x64-linux (static libraries linked into the shared object)
-# The single version number for releases (scripts/release.ps1 reads it from here).
+# The single version number for releases (.github/workflows/release.yml checks the tag against it).
 project(xqe_fomod_tool VERSION 0.13.4 LANGUAGES CXX)
 
 option(FOMOD_BUILD_TOOLS "Build fomod-tool and fomod-test (needs the vcpkg 'tools' feature)" ON)
@@ -102,6 +102,9 @@ if(FOMOD_BUILD_TOOLS)
     target_link_libraries(fomod-tool PRIVATE fomod_archive)
     if(WIN32)
         target_link_libraries(fomod-tool PRIVATE shell32)
+    else()
+        # shipped: no libstdc++/libgcc dependency on the user's distribution
+        target_link_options(fomod-tool PRIVATE -static-libstdc++ -static-libgcc)
     endif()
     fomod_warnings(fomod-tool)
 

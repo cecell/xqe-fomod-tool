@@ -13,7 +13,9 @@ cd "$ROOT"
 cmake --preset linux-release
 cmake --build --preset linux-release --parallel 12
 mkdir -p "$ROOT/build/linux-release"
-cp "$FOMOD_LINUX_BUILD_DIR/ModInstaller.Native.so" "$FOMOD_LINUX_BUILD_DIR/fomod-tool" "$FOMOD_LINUX_BUILD_DIR/fomod-test" "$ROOT/build/linux-release/"
+if [[ "$(realpath "$FOMOD_LINUX_BUILD_DIR")" != "$(realpath "$ROOT/build/linux-release")" ]]; then
+  cp "$FOMOD_LINUX_BUILD_DIR/ModInstaller.Native.so" "$FOMOD_LINUX_BUILD_DIR/fomod-tool" "$FOMOD_LINUX_BUILD_DIR/fomod-test" "$ROOT/build/linux-release/"
+fi
 if [[ "${1:-}" != "--no-test" ]]; then
   "$FOMOD_LINUX_BUILD_DIR/fomod-test" --lib "$FOMOD_LINUX_BUILD_DIR/ModInstaller.Native.so" --data "$ROOT/tests/data" --cases "$ROOT/tests/cases"
 fi
