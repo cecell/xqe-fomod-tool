@@ -113,7 +113,6 @@ jobs:
         run: |
           mkdir -p vcpkg-cache
           vcpkg/bootstrap-vcpkg.sh -disableMetrics
-          g++ --version | head -1
           scripts/build-linux.sh
 
       - name: Check the binaries

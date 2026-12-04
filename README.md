@@ -10,6 +10,9 @@ Vortex's [fomod-installer](https://github.com/Nexus-Mods/fomod-installer).
   pretty-prints it.
 * **`validate_fomod`**: the validator, exported from the library (`FomodValidator.h`).
 
+Runs on 64-bit Windows and on 64-bit Linux with glibc 2.38 or newer (Ubuntu 24.04 and later,
+current Arch); nothing else needs to be installed.
+
 ## fomod-tool
 
 ```
