@@ -1,0 +1,395 @@
+// The help text (the complete reference, written so an LLM agent can work from it alone) and the
+// JSON Schema of fomod.json. Split into pieces: MSVC limits one string literal to 16 KB.
+#include "project.hpp"
+
+namespace fomod::project
+{
+    const char *HelpText()
+    {
+        static const std::string text = std::string(
+R"(fomod-tool: create, edit, check and format FOMOD installers: the XmlScript installers
+(fomod/ModuleConfig.xml) that Vortex, Mod Organizer 2 and other mod managers run.
+
+This help is the complete reference. It is written so that an AI agent can create or edit a
+FOMOD from it alone. You edit a JSON project file (fomod.json); fomod-tool turns it into
+fomod/ModuleConfig.xml and fomod/info.xml and checks the result the way the installer reads it.
+
+COMMANDS
+
+  fomod-tool new <mod folder> [--name <text>] [--force]
+      Writes <mod folder>/fomod/fomod.json, a starting project named after the folder (or
+      --name), keeping what an existing fomod/info.xml says. Refuses if fomod.json exists, or
+      if the mod already has a ModuleConfig.xml (use export-json for that), unless --force.
+
+  fomod-tool export-json <archive|mod folder|ModuleConfig.xml> [--write | --out <file>] [--force]
+      Reads an existing FOMOD (any XmlScript version, 1.0 to 5.0) and prints the equivalent
+      project to stdout. --write saves it as fomod.json next to the ModuleConfig.xml (for a
+      mod folder or a ModuleConfig.xml, not an archive); --out saves it anywhere. Existing files are only
+      replaced with --force. Notes (what was converted, dropped or looks wrong) go to stderr,
+      or to stdout when the project is written to a file. XML comments are not kept.
+
+  fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json]
+                   [--strict] [--no-lint] [--stop-patterns <file>]
+      Checks fomod.json, writes <mod>/fomod/ModuleConfig.xml (XmlScript 5.0, UTF-8) and, when
+      the project has "info", <mod>/fomod/info.xml, then validates the mod folder with the new
+      files exactly like `validate`. Given a folder, the project is <folder>/fomod/fomod.json.
+      Given a file, the mod folder is --mod, else the folder holding the file's "fomod"
+      folder, else the file's folder.
+      Nothing is written if fomod.json has errors. A ModuleConfig.xml or info.xml that
+      fomod-tool didn't write is only replaced with --force (export-json it first so nothing
+      is lost).
+      --dry-run checks and validates without writing. --json prints one JSON object:
+      {"written": bool, "files": [...], "projectErrors": [{"where", "message"}], "validation": <validate --json report or null>}.
+
+  fomod-tool validate <archive|mod folder> [--json] [--stop-patterns <file>] [--no-lint] [--strict]
+      Checks a FOMOD the way an install sees it and lists every problem (codes below).
+
+  fomod-tool lint <file.xml|archive|folder> [--json] [--no-schema] [--strict]
+      Encoding, well-formedness, schema and style checks on XML files.
+
+  fomod-tool format <file.xml> [--indent N] [--write]
+      Pretty-prints XML (like xmllint --format). --indent 0 uses tabs.
+
+  fomod-tool schema          prints the JSON Schema of fomod.json
+  fomod-tool help            prints this text (also --help, -h)
+  fomod-tool --version
+
+  Exit codes: 0 = done, no errors (--strict: no warnings either); 1 = problems found (or
+  fomod.json has errors); 2 = usage error, unreadable input, or a file it won't overwrite.
+
+WORKFLOW
+
+  New installer:
+    1. Lay the mod out in a folder exactly as it will be packed: the archive's root is this
+       folder. Typical layout: one folder per choice, e.g. "00 Core/", "10 Textures 2K/",
+       "10 Textures 4K/", each holding files as they go into the game's Data folder
+       ("10 Textures 2K/textures/...").
+    2. fomod-tool new <mod folder>
+    3. Edit <mod folder>/fomod/fomod.json (format below).
+    4. fomod-tool build <mod folder>. Fix every error and warning it reports; repeat.
+    5. Pack the folder's contents (zip or 7z) so that "fomod/" is at the archive's root.
+       fomod/fomod.json may stay in the archive: installers never install it.
+
+  Change an existing installer:
+    1. fomod-tool export-json <mod folder> --write   (for an archive: unpack it first)
+    2. Edit fomod/fomod.json.
+    3. fomod-tool build <mod folder> --force   (the first time only: the old ModuleConfig.xml
+       wasn't written by fomod-tool). Fix what it reports; repeat.
+
+  Read the notes export-json prints: they say where the result differs from the original
+  (XmlScript 1.0 to 4.0 converted to 5.0, parts the installer couldn't read).
+
+)") + std::string(
+R"(PROJECT FILE: fomod.json (format 1)
+
+  A JSON object (comments // and /* */ are allowed). Unknown keys are errors. Keys marked *
+  are required. Every path is relative to the mod folder (the archive root) and may use / or \.
+
+  {
+    "format": 1,                           * always 1
+    "info": { ... },                         fomod/info.xml (mod manager metadata); omit = leave info.xml alone
+    "module": { ... },                     * the installer's header
+    "requiredFiles": [ <item>, ... ],        always installed
+    "stepOrder": "Explicit",                 order of steps (see ORDER)
+    "steps": [ <step>, ... ],                the pages of the installer; may be empty
+    "conditionalFiles": [ {"when": <condition>*, "files": [<item>, ...]*}, ... ]
+                                             installed after the last step when "when" holds
+  }
+
+  info:   {"name", "author", "version", "machineVersion", "id", "website", "description":
+           strings; "categories": [strings] (Nexus categories, written as <Groups>);
+           "other": [{"element": "Name", "text": "..."} or {"xml": "<Raw>...</Raw>"}]}
+
+  module: {"name"*: the title at the top of the installer,
+           "position": "Left" | "Right" | "RightOfImage" (title position; default Left),
+           "colour": "RRGGBB" (title colour; default "000000"),
+           "image": {"path": "fomod/images/header.png", "showImage": true, "showFade": true,
+                     "height": -1},   header image; all keys optional
+           "dependencies": <condition>   the mod refuses to install unless it holds}
+
+  step:   {"name"*: page title,
+           "visible": <condition>   the page is skipped unless it holds (checked when reached),
+           "groupOrder": ORDER (default Explicit),
+           "groups"*: [<group>, ...] at least one}
+
+  group:  {"name"*: heading,
+           "type"*: one of
+              "SelectExactlyOne"  radio buttons, exactly one
+              "SelectAtMostOne"   radio buttons, one or none
+              "SelectAtLeastOne"  checkboxes, one or more
+              "SelectAny"         checkboxes, any number
+              "SelectAll"         every option, fixed,
+           "optionOrder": ORDER (default Explicit),
+           "options"*: [<option>, ...] at least one}
+
+  option: {"name"*: label,
+           "type": TYPE or {"default": TYPE*, "patterns"*: [{"when": <condition>*, "type": TYPE*}, ...]}
+                   (default "Optional"; with patterns, the first pattern whose "when" holds
+                   decides, else "default"),
+           "description": text shown when the option is highlighted (trimmed; newlines kept),
+           "image": "fomod/images/option.png" (shown with the description),
+           "files": [<item>, ...] installed when the option is chosen,
+           "flags": [{"name"*: "flag", "value"*: "text"}, ...] set when the option is chosen}
+
+  TYPE:   "Required"      always selected, can't be unselected
+          "Recommended"   selected at the start
+          "Optional"      the user's choice
+          "CouldBeUsable" like Optional (shown as possibly usable)
+          "NotUsable"     can't be selected
+
+  <item>: {"file": "path/in/mod.esp"} or {"folder": "path/in/mod"}       * exactly one of the two
+          "destination": where it goes, relative to the game's Data folder.
+              file:   the full target path ("x.esp", "textures/a.dds"). Omitted = the same
+                      as the source path, which is rarely right when the source sits inside
+                      an option folder. Ending in / keeps the source's file name.
+              folder: the folder its contents go into. "" = straight into Data. Omitted =
+                      the source path.
+          "priority": whole number (default 0). When two items install the same target, the
+              higher priority wins (a tie goes to the source path that sorts later). A
+              "file" item counts as priority - 1000000000 in requiredFiles and as priority +
+              1000000000 in conditionalFiles, so those lose and win against option files;
+              "folder" items count as their own priority wherever they are.
+          "alwaysInstall": true = installed even when its option isn't chosen.
+          "installIfUsable": true = installed even when its option isn't chosen, unless the
+              option is NotUsable.
+
+  ORDER:  "Explicit" = the order in the file (the default in fomod.json); "Ascending" or
+          "Descending" = sorted by name. (The XML default is Ascending; build always writes
+          the order.)
+
+)") + std::string(
+R"(CONDITIONS
+
+  <condition> is one of:
+    {"all": [<condition>, ...]}                    every one holds
+    {"any": [<condition>, ...]}                    at least one holds
+    {"plugin": "Name.esp", "state": "Active"}      state: "Active" (installed and enabled),
+                                                   "Inactive" (installed, disabled), "Missing";
+                                                   the name is matched ignoring case
+    {"flag": "name", "value": "text"}              the flag currently has exactly this value;
+                                                   "value": "" means the flag isn't set
+    {"gameVersion": "1.6.1170"}                    the game is at least this version
+    {"skseVersion" | "f4seVersion" | "foseVersion" | "nvseVersion": "2.2.3"}
+                                                   that script extender is installed, at least
+                                                   this version (the mod manager must support it)
+    {"fommVersion": "0.13.21"}                     the mod manager reports at least this version
+  "all" and "any" nest freely. An empty "all" always holds; an empty "any" never does.
+
+  Flags are set by the options chosen so far: a step's "visible" sees the choices of earlier
+  steps; "conditionalFiles" see the final choices. Flag values are compared exactly.
+
+  Careful: in Vortex, a script extender version condition inside an option's "type" patterns
+  makes the whole installer fail when that extender isn't installed. Keep extender tests out
+  of option types (use them in "visible" or "conditionalFiles").
+
+)") + std::string(
+R"(CHECKS (build and validate)
+
+  Each problem is "<where>: <severity> <CODE>: <message>"; --json gives the same as JSON.
+  FOMOD000 no installer script            FOMOD020 a file source isn't in the mod
+  FOMOD001 several installer scripts      FOMOD021 a file source is a folder
+  FOMOD002 script found only by a partial name   FOMOD022 a folder source is empty or missing
+  FOMOD003 root-level script/script.txt   FOMOD023 an image isn't in the mod
+  FOMOD004 script unreadable              FOMOD024 destination absolute or climbs out with ..
+  FOMOD005 stop patterns invalid          FOMOD025 a folder can't be installed
+  FOMOD010 XML not well-formed            FOMOD026 module name empty
+  FOMOD011 DOCTYPE present                FOMOD030 flag tested but never set
+  FOMOD012 no schema location             FOMOD031 flag set but never tested
+  FOMOD013 unsupported schema version     FOMOD032 duplicate step, group or option names
+  FOMOD014 schema violation               FOMOD033 group type rewritten by the installer
+  FOMOD015 the installer can't load it    FOMOD034 alwaysInstall/installIfUsable 1 or 0
+  FOMOD016 not UTF-8 and no BOM           FOMOD035 info.xml not well-formed
+  FOMOD017 declared encoding disagrees
+  LINT001-LINT006: style (line endings, trailing spaces, tabs mixed with spaces, no XML
+  declaration, paths with spaces at either end, empty option descriptions).
+  Errors stop the mod installing correctly; fix warnings too unless they're intended; notes
+  are information.
+
+  Project errors (build) name the JSON pointer of the problem, for example
+  "fomod.json: /steps/0/groups/1/type: must be one of SelectAtLeastOne, ...".
+
+)") + std::string(
+R"(EXAMPLE
+
+  Mod folder:
+    00 Core/MyMod.esp
+    10 Textures 2K/textures/mymod/...
+    10 Textures 4K/textures/mymod/...
+    20 Patch USSEP/MyMod - USSEP.esp
+    fomod/images/2k.png, fomod/images/4k.png
+
+  fomod/fomod.json:
+  {
+    "format": 1,
+    "info": {"name": "My Mod", "author": "Me", "version": "1.0", "website": "https://www.nexusmods.com/skyrimspecialedition/mods/0"},
+    "module": {"name": "My Mod"},
+    "requiredFiles": [{"folder": "00 Core", "destination": ""}],
+    "steps": [
+      {"name": "Textures",
+       "groups": [{"name": "Resolution", "type": "SelectExactlyOne", "options": [
+         {"name": "2K", "type": "Recommended", "description": "For most systems.", "image": "fomod/images/2k.png",
+          "files": [{"folder": "10 Textures 2K", "destination": ""}]},
+         {"name": "4K", "description": "Needs 8 GB of VRAM.", "image": "fomod/images/4k.png",
+          "files": [{"folder": "10 Textures 4K", "destination": ""}]}]}]},
+      {"name": "Patches",
+       "groups": [{"name": "Patches", "type": "SelectAny", "options": [
+         {"name": "USSEP",
+          "type": {"default": "Optional", "patterns": [{"when": {"plugin": "Unofficial Skyrim Special Edition Patch.esp", "state": "Active"}, "type": "Recommended"}]},
+          "description": "For the Unofficial Skyrim Special Edition Patch.",
+          "files": [{"file": "20 Patch USSEP/MyMod - USSEP.esp", "destination": "MyMod - USSEP.esp"}]}]}]}
+    ]
+  }
+
+  Then: fomod-tool build "My Mod"   -> fomod/ModuleConfig.xml, fomod/info.xml, and the report.
+)");
+        return text.c_str();
+    }
+
+    const char *JsonSchema()
+    {
+        static const std::string text = std::string(
+R"JSON({
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "fomod-tool project (fomod.json), format 1",
+  "description": "A FOMOD installer (XmlScript 5.0) and its info.xml. Build with: fomod-tool build <mod folder>. Reference: fomod-tool help.",
+  "type": "object",
+  "required": ["format", "module"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "format": {"const": 1},
+    "info": {"$ref": "#/$defs/info"},
+    "module": {"$ref": "#/$defs/module"},
+    "requiredFiles": {"type": "array", "items": {"$ref": "#/$defs/item"}, "description": "Always installed."},
+    "stepOrder": {"$ref": "#/$defs/order"},
+    "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}},
+    "conditionalFiles": {
+      "type": "array",
+      "description": "Installed after the last step when 'when' holds.",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["when", "files"],
+        "properties": {
+          "when": {"$ref": "#/$defs/condition"},
+          "files": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/item"}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "^[^\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uFFFE\\uFFFF]*$"},
+    "order": {"enum": ["Explicit", "Ascending", "Descending"], "description": "Explicit = the order in this file (default); Ascending/Descending = sorted by name."},
+    "optionType": {"enum": ["Required", "Recommended", "Optional", "CouldBeUsable", "NotUsable"]},
+    "info": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "#/$defs/text"}, "author": {"$ref": "#/$defs/text"}, "version": {"$ref": "#/$defs/text"},
+        "machineVersion": {"$ref": "#/$defs/text"}, "id": {"$ref": "#/$defs/text"}, "website": {"$ref": "#/$defs/text"},
+        "description": {"$ref": "#/$defs/text"},
+        "categories": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+        "other": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {"type": "object", "additionalProperties": false, "required": ["element"],
+               "properties": {"element": {"type": "string", "pattern": "^(?![Xx][Mm][Ll])[A-Za-z_][A-Za-z0-9_.-]*$"}, "text": {"$ref": "#/$defs/text"}}},
+              {"type": "object", "additionalProperties": false, "required": ["xml"], "properties": {"xml": {"type": "string"}}}
+            ]
+          }
+        }
+      }
+    },
+    "module": {
+      "type": "object", "additionalProperties": false, "required": ["name"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "position": {"enum": ["Left", "Right", "RightOfImage"]},
+        "colour": {"type": "string", "pattern": "^([0-9A-Fa-f]{2}){1,4}$"},
+        "image": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "path": {"$ref": "#/$defs/text"}, "showImage": {"type": "boolean"}, "showFade": {"type": "boolean"},
+            "height": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}
+          }
+        },
+        "dependencies": {"$ref": "#/$defs/condition"}
+      }
+    },
+)JSON") + std::string(
+R"JSON(    "step": {
+      "type": "object", "additionalProperties": false, "required": ["name", "groups"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "visible": {"$ref": "#/$defs/condition"},
+        "groupOrder": {"$ref": "#/$defs/order"},
+        "groups": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/group"}}
+      }
+    },
+    "group": {
+      "type": "object", "additionalProperties": false, "required": ["name", "type", "options"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "type": {"enum": ["SelectExactlyOne", "SelectAtMostOne", "SelectAtLeastOne", "SelectAny", "SelectAll"]},
+        "optionOrder": {"$ref": "#/$defs/order"},
+        "options": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/option"}}
+      }
+    },
+    "option": {
+      "type": "object", "additionalProperties": false, "required": ["name"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "type": {
+          "oneOf": [
+            {"$ref": "#/$defs/optionType"},
+            {"type": "object", "additionalProperties": false, "required": ["default", "patterns"],
+             "properties": {
+               "default": {"$ref": "#/$defs/optionType"},
+               "patterns": {"type": "array", "minItems": 1, "items": {
+                 "type": "object", "additionalProperties": false, "required": ["when", "type"],
+                 "properties": {"when": {"$ref": "#/$defs/condition"}, "type": {"$ref": "#/$defs/optionType"}}}}
+             }}
+          ]
+        },
+        "description": {"$ref": "#/$defs/text"},
+        "image": {"$ref": "#/$defs/text"},
+        "files": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+        "flags": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["name", "value"],
+          "properties": {"name": {"$ref": "#/$defs/text"}, "value": {"$ref": "#/$defs/text"}}}}
+      }
+    },
+    "item": {
+      "type": "object", "additionalProperties": false,
+      "oneOf": [{"required": ["file"]}, {"required": ["folder"]}],
+      "properties": {
+        "file": {"$ref": "#/$defs/text"},
+        "folder": {"$ref": "#/$defs/text"},
+        "destination": {"$ref": "#/$defs/text"},
+        "priority": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+        "alwaysInstall": {"type": "boolean"},
+        "installIfUsable": {"type": "boolean"}
+      }
+    },
+    "condition": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["all"],
+         "properties": {"all": {"type": "array", "items": {"$ref": "#/$defs/condition"}}}},
+        {"type": "object", "additionalProperties": false, "required": ["any"],
+         "properties": {"any": {"type": "array", "items": {"$ref": "#/$defs/condition"}}}},
+        {"type": "object", "additionalProperties": false, "required": ["plugin", "state"],
+         "properties": {"plugin": {"$ref": "#/$defs/text"}, "state": {"enum": ["Active", "Inactive", "Missing"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["flag", "value"],
+         "properties": {"flag": {"$ref": "#/$defs/text"}, "value": {"$ref": "#/$defs/text"}}},
+        {"type": "object", "additionalProperties": false, "required": ["gameVersion"], "properties": {"gameVersion": {"$ref": "#/$defs/text"}}},
+        {"type": "object", "additionalProperties": false, "required": ["skseVersion"], "properties": {"skseVersion": {"$ref": "#/$defs/text"}}},
+        {"type": "object", "additionalProperties": false, "required": ["f4seVersion"], "properties": {"f4seVersion": {"$ref": "#/$defs/text"}}},
+        {"type": "object", "additionalProperties": false, "required": ["foseVersion"], "properties": {"foseVersion": {"$ref": "#/$defs/text"}}},
+        {"type": "object", "additionalProperties": false, "required": ["nvseVersion"], "properties": {"nvseVersion": {"$ref": "#/$defs/text"}}},
+        {"type": "object", "additionalProperties": false, "required": ["fommVersion"], "properties": {"fommVersion": {"$ref": "#/$defs/text"}}}
+      ]
+    }
+  }
+}
+)JSON");
+        return text.c_str();
+    }
+}

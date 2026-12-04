@@ -1164,6 +1164,18 @@ namespace fomod
             return doc;
         }
 
+        xmlDoc *ParseAsLoaded(const ustr &text)
+        {
+            DocPtr doc = ParseDocument(text, false);
+            TakeXmlAttributes(xmlDocGetRootElement(doc.get()));
+            return doc.release();
+        }
+
+        ustr ElementValue(const xmlNode *el)
+        {
+            return Value(el);
+        }
+
         std::string FormatDocument(const ustr &text, int indent)
         {
             EnsureLibXml();

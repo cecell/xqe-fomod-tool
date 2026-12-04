@@ -66,6 +66,14 @@ jobs:
         shell: pwsh
         run: scripts/check-validator.ps1
 
+      - name: Project files (fomod.json)
+        shell: pwsh
+        run: scripts/check-projects.ps1
+
+      - name: Round trip through project files
+        shell: pwsh
+        run: scripts/check-roundtrip.ps1
+
       - name: Smoke-test fomod-tool
         shell: cmd
         run: |
@@ -125,6 +133,14 @@ jobs:
       - name: Validator reports
         shell: pwsh
         run: scripts/check-validator.ps1
+
+      - name: Project files (fomod.json)
+        shell: pwsh
+        run: scripts/check-projects.ps1
+
+      - name: Round trip through project files
+        shell: pwsh
+        run: scripts/check-roundtrip.ps1
 
       - name: Smoke-test fomod-tool
         run: |
