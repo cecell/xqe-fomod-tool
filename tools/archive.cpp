@@ -48,7 +48,7 @@ namespace fomod::tools
         return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
 
-    ModArchive ModArchive::Open(const std::filesystem::path &path)
+    ModArchive ModArchive::Open(const std::filesystem::path &path, const std::function<bool(uview name)> &wanted)
     {
         ModArchive result;
         std::error_code ec;
@@ -60,7 +60,7 @@ namespace fomod::tools
                 ArchiveEntry entry;
                 entry.isDirectory = it->is_directory();
                 entry.name = NormalizeName(FromPath(rel.generic_string()), entry.isDirectory);
-                if (!entry.isDirectory)
+                if (!entry.isDirectory && (!wanted || wanted(entry.name)))
                 {
                     auto data = ReadFile(it->path());
                     if (!data) throw std::runtime_error("cannot read " + it->path().string());
@@ -102,7 +102,16 @@ namespace fomod::tools
             else if (const char *n = archive_entry_pathname(e))
                 name = Utf8ToUtf16(n);
             entry.name = NormalizeName(name, entry.isDirectory);
-            if (!entry.isDirectory)
+            if (!entry.isDirectory && wanted && !wanted(entry.name))
+            {
+                if (archive_read_data_skip(a) != ARCHIVE_OK)
+                {
+                    const std::string err = archive_error_string(a) ? archive_error_string(a) : "unknown error";
+                    archive_read_free(a);
+                    throw std::runtime_error("cannot read archive entry: " + err);
+                }
+            }
+            else if (!entry.isDirectory)
             {
                 const void *buf;
                 size_t size;
@@ -131,6 +140,22 @@ namespace fomod::tools
         }
         archive_read_free(a);
         return result;
+    }
+
+    void ModArchive::Put(const ustr &normalizedName, std::vector<std::uint8_t> data)
+    {
+        for (auto &e : m_entries)
+            if (!e.isDirectory && EqualsIgnoreCase(e.name, normalizedName))
+            {
+                e.data = std::move(data);
+                return;
+            }
+        ArchiveEntry entry;
+        entry.name = normalizedName;
+        entry.data = std::move(data);
+        m_entries.push_back(std::move(entry));
+        std::sort(m_entries.begin(), m_entries.end(),
+                  [](const ArchiveEntry &a, const ArchiveEntry &b) { return CompareOrdinal(a.name, b.name) < 0; });
     }
 
     std::vector<ustr> ModArchive::FileList() const

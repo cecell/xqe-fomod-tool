@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "info": {"name": "My Mod", "author": "Me", "version": "1.0", "website": "https://www.nexusmods.com/skyrimspecialedition/mods/0"},
+  "module": {"name": "My Mod"},
+  "requiredFiles": [{"folder": "00 Core", "destination": ""}],
+  "steps": [
+    {"name": "Textures",
+     "groups": [{"name": "Resolution", "type": "SelectExactlyOne", "options": [
+       {"name": "2K", "type": "Recommended", "description": "For most systems.", "image": "fomod/images/2k.png",
+        "files": [{"folder": "10 Textures 2K", "destination": ""}]},
+       {"name": "4K", "description": "Needs 8 GB of VRAM.", "image": "fomod/images/4k.png",
+        "files": [{"folder": "10 Textures 4K", "destination": ""}]}]}]},
+    {"name": "Patches",
+     "groups": [{"name": "Patches", "type": "SelectAny", "options": [
+       {"name": "USSEP",
+        "type": {"default": "Optional", "patterns": [{"when": {"plugin": "Unofficial Skyrim Special Edition Patch.esp", "state": "Active"}, "type": "Recommended"}]},
+        "description": "For the Unofficial Skyrim Special Edition Patch.",
+        "files": [{"file": "20 Patch USSEP/MyMod - USSEP.esp", "destination": "MyMod - USSEP.esp"}]}]}]}
+  ]
+}
+

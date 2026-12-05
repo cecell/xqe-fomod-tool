@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -23,8 +24,13 @@ namespace fomod::tools
     class ModArchive
     {
     public:
-        // Throws std::runtime_error when the file cannot be read.
-        static ModArchive Open(const std::filesystem::path &path);
+        // Throws std::runtime_error when the file cannot be read. With `wanted`, only the files
+        // it accepts (by normalized name) have their contents read; the others are listed empty.
+        static ModArchive Open(const std::filesystem::path &path, const std::function<bool(uview name)> &wanted = {});
+
+        // Adds a file, or replaces the contents of the file with this (normalized) name, compared
+        // ignoring case. For folders only: the entries are kept sorted the way Open sorts them.
+        void Put(const ustr &normalizedName, std::vector<std::uint8_t> data);
 
         const std::vector<ArchiveEntry> &Entries() const { return m_entries; }
         std::vector<ustr> FileList() const;
