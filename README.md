@@ -19,7 +19,8 @@ current Arch); nothing else needs to be installed.
 ```
 fomod-tool new <mod folder> [--name <text>] [--force]
 fomod-tool export-json <archive|mod folder|ModuleConfig.xml> [--write | --out <file>] [--force]
-fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json] [--strict]
+fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json] [--all] [--strict]
+fomod-tool check <mod folder|archive|fomod.json> [--json] [--all] [--strict]
 fomod-tool validate <archive|folder> [--json] [--stop-patterns <file>] [--no-lint] [--strict]
 fomod-tool lint <file.xml|archive|folder> [--json] [--no-schema] [--strict]
 fomod-tool format <file.xml> [--indent N] [--write]
@@ -27,8 +28,9 @@ fomod-tool schema | help | --version
 ```
 
 `new` starts a project (`fomod/fomod.json`), `export-json` turns an existing FOMOD into one,
-and `build` writes `fomod/ModuleConfig.xml` and `fomod/info.xml` from it, then validates the
-result. Archives are anything libarchive reads (zip, 7z, rar, tar...). Exit code: 0 = no
+and `build` writes `fomod/ModuleConfig.xml` and `fomod/info.xml` from it, then checks the
+result. `check` reviews any FOMOD for what the installer will really do: files never
+installed, conditions that can never hold, accidental overwrites, files in the wrong folder. Archives are anything libarchive reads (zip, 7z, rar, tar...). Exit code: 0 = no
 errors (`--strict`: no errors or warnings), 1 = problems found, 2 = usage or I/O error.
 
 ## Building

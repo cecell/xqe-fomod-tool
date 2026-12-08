@@ -105,7 +105,7 @@ if(FOMOD_BUILD_TOOLS)
     target_link_libraries(fomod_archive PUBLIC fomod_core LibArchive::LibArchive)
     fomod_warnings(fomod_archive)
 
-    add_executable(fomod-tool tools/fomod_tool.cpp tools/project.cpp tools/project_text.cpp)
+    add_executable(fomod-tool tools/fomod_tool.cpp tools/project.cpp tools/project_text.cpp tools/analysis.cpp)
     target_link_libraries(fomod-tool PRIVATE fomod_archive)
     target_compile_definitions(fomod-tool PRIVATE FOMOD_TOOL_VERSION="${PROJECT_VERSION}")
     if(WIN32)

@@ -38,8 +38,125 @@ tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/6/name: error:
 tests/projects/errors/fomod/fomod.json: /conditionalFiles/0/files: error: must list at least one file or folder
 tests/projects/errors/fomod/fomod.json: /conditionalFiles/1/when: error: missing: the condition that installs these files
 37 error(s) in tests/projects/errors/fomod/fomod.json; nothing was written
+## errors (check)
+exit 1
+tests/projects/errors/fomod/fomod.json: /extra: error: unknown key (allowed here: $schema, format, info, module, requiredFiles, stepOrder, steps, conditionalFiles)
+tests/projects/errors/fomod/fomod.json: /format: error: missing: set "format": 1
+tests/projects/errors/fomod/fomod.json: /info/categories: error: must be an array
+tests/projects/errors/fomod/fomod.json: /info/other/0/xml: error: must be one well-formed XML element, with nothing around it
+tests/projects/errors/fomod/fomod.json: /info/other/1/xml: error: must be one well-formed XML element, with nothing around it
+tests/projects/errors/fomod/fomod.json: /info/other/2/element: error: isn't a valid XML element name
+tests/projects/errors/fomod/fomod.json: /info/other/3/element: error: isn't a valid XML element name
+tests/projects/errors/fomod/fomod.json: /module/position: error: must be one of Left, Right, RightOfImage (got "Top")
+tests/projects/errors/fomod/fomod.json: /module/colour: error: must be a hex colour like "000000" (RRGGBB)
+tests/projects/errors/fomod/fomod.json: /module/image/height: error: must be a whole number from -2147483648 to 2147483647
+tests/projects/errors/fomod/fomod.json: /requiredFiles/0: error: give exactly one of "file" or "folder" (the source path in the mod)
+tests/projects/errors/fomod/fomod.json: /requiredFiles/1: error: give exactly one of "file" or "folder" (the source path in the mod)
+tests/projects/errors/fomod/fomod.json: /requiredFiles/2/priority: error: must be a whole number from -2147483648 to 2147483647
+tests/projects/errors/fomod/fomod.json: /requiredFiles/3/priority: error: must be a whole number from -2147483648 to 2147483647
+tests/projects/errors/fomod/fomod.json: /stepOrder: error: must be one of Ascending, Descending, Explicit (got "Random")
+tests/projects/errors/fomod/fomod.json: /steps/0/groups: error: a step needs at least one group
+tests/projects/errors/fomod/fomod.json: /steps/1/name: error: missing: the step's title
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/0/type: error: missing: one of SelectAtLeastOne, SelectAtMostOne, SelectExactlyOne, SelectAll, SelectAny
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/1/type: error: must be one of SelectAtLeastOne, SelectAtMostOne, SelectExactlyOne, SelectAll, SelectAny (got "selectany")
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/1/options: error: a group needs at least one option
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/0/nmae: error: unknown key (allowed here: name, type, description, image, files, flags)
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/0/name: error: missing: the option's label
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/1/type: error: must be one of Required, Optional, Recommended, NotUsable, CouldBeUsable (got "Maybe")
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/2/type/patterns: error: needs at least one pattern (or use a plain type name)
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/3/type/default: error: missing: the type when no pattern matches
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/3/type/patterns/0/when/state: error: must be one of Active, Inactive, Missing (got "Enabled")
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/3/type/patterns/0/type: error: missing: one of Required, Optional, Recommended, NotUsable, CouldBeUsable
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/4/flags/0/value: error: missing: the value the flag is set to when this option is chosen
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/4/flags/1/name: error: missing: the flag's name
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/0/value: error: missing: the value to compare with ("" = the flag isn't set)
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/1/gameVersion: error: must be a string
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/2: error: isn't a condition: a condition is one of {"all": [...]}, {"any": [...]}, {"plugin": "x.esp", "state": "Active"}, {"flag": "name", "value": "text"}, or {"gameVersion"|"skseVersion"|"f4seVersion"|"foseVersion"|"nvseVersion"|"fommVersion": "1.2.3"}
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/3: error: must be an object: a condition is one of {"all": [...]}, {"any": [...]}, {"plugin": "x.esp", "state": "Active"}, {"flag": "name", "value": "text"}, or {"gameVersion"|"skseVersion"|"f4seVersion"|"foseVersion"|"nvseVersion"|"fommVersion": "1.2.3"}
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/5/type/patterns/0/when/all/4/any: error: must be an array
+tests/projects/errors/fomod/fomod.json: /steps/1/groups/2/options/6/name: error: holds a character XML can't contain (U+0001)
+tests/projects/errors/fomod/fomod.json: /conditionalFiles/0/files: error: must list at least one file or folder
+tests/projects/errors/fomod/fomod.json: /conditionalFiles/1/when: error: missing: the condition that installs these files
+37 error(s) in tests/projects/errors/fomod/fomod.json; fix them before anything else can be checked
 ## example
 exit 0
 dry run, nothing written (would write fomod/ModuleConfig.xml, fomod/info.xml)
 tests/projects/example: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
 0 error(s), 0 warning(s), 0 note(s)
+## example (check)
+exit 0
+tests/projects/example: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+tests/projects/example/fomod/fomod.json: warning FOMOD125: The project hasn't been built yet: run `fomod-tool build`.
+0 error(s), 1 warning(s), 0 note(s)
+## problems
+exit 1
+dry run, nothing written (would write fomod/ModuleConfig.xml, fomod/info.xml)
+tests/projects/problems: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+tests/projects/problems:fomod/ModuleConfig.xml:18: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:28: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:60: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:80: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:105: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:114: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:141: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:150: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:159: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:179: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:197: info LINT006: Option has an empty description.
+tests/projects/problems:fomod/ModuleConfig.xml:209: info LINT006: Option has an empty description.
+tests/projects/problems/fomod/fomod.json /module/dependencies: error FOMOD102: the mod's requirements: The mod can never be installed: its requirements can never hold (it needs "Needed.esp" to be both Active and Missing).
+tests/projects/problems/fomod/fomod.json /steps/1/visible: warning FOMOD102: page "Hidden": The page is never shown: its "visible" condition can never hold (flag "mode" is set to "on", never to "On" (values are compared exactly, case included)). So these options never install: "Unreachable".
+tests/projects/problems/fomod/fomod.json /steps/2/visible: warning FOMOD121: page "Patches": The page is hidden unless plugins or versions are detected. Detection fails when a plugin is installed but disabled, or the manager can't read the game version, and then the user can't choose these options at all. Show the page and pre-select with "Recommended" patterns instead.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/0/type/patterns/1: warning FOMOD119: page "Patches" > group "Patches" > option "Base patch": This type rule has the same condition as an earlier one, which always matches first, so it never applies.
+tests/projects/problems/fomod/fomod.json /conditionalFiles/0/when: warning FOMOD102: conditional files #1: These files never install: their condition can never hold (an empty "any" never holds): textures/b.dds.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/2/type/patterns/0/when: warning FOMOD120: page "Patches" > group "Patches" > option "Self test": Tests "Problems.esp", which this mod installs itself: during a first install it isn't there yet, so the test fails.
+tests/projects/problems/fomod/fomod.json /steps/4/groups/0/options/1/type/patterns/0/when: warning FOMOD104: page "Afterwards" > group "Late" > option "Asks too soon": A type rule tests flag "mode" = "on", which only later pages set: when this option is shown the flag can't have that value yet.
+tests/projects/problems/fomod/fomod.json /steps/0/groups/0/options/2: note FOMOD106: page "Textures" > group "Resolution" > option "None": It installs no files and sets no flags; fine if it's the "none of these" choice.
+tests/projects/problems/fomod/fomod.json /steps/0/groups/0/options/3: warning FOMOD106: page "Textures" > group "Resolution" > option "Empty choice": It installs no files and sets no flags, so choosing it does nothing.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/0/type: warning FOMOD121: page "Patches" > group "Patches" > option "Base patch": It is blocked (NotUsable) unless plugins or versions are detected. Detection fails when a plugin is installed but disabled, or the manager can't read the game version, and then the user can't choose it. Use "default": "Optional" with a "Recommended" pattern: it's pre-selected when detected and still choosable when not.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/1: warning FOMOD107: page "Patches" > group "Patches" > option "Never": It is always NotUsable, so it can never be chosen and never installs.
+tests/projects/problems/fomod/fomod.json /steps/0/groups/0: warning FOMOD117: page "Textures" > group "Resolution": 2 options are Recommended, but only one can be chosen in a SelectExactlyOne group: the installer pre-selects the first.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/0: note FOMOD124: Page "Hidden" > group "Hidden options" > option "Unreachable" and page "Patches" > group "Patches" > option "Base patch" both install the same 1 file(s) to the same place (Problems - Patch.esp).
+tests/projects/problems/fomod/fomod.json /steps/4/groups/0/options/0: note FOMOD124: Page "Patches" > group "Patches" > option "Never" and page "Afterwards" > group "Late" > option "Sets late" both install the same 1 file(s) to the same place (meshes/b.dds).
+tests/projects/problems/fomod/fomod.json /steps/4/groups/0/options/1: note FOMOD124: Page "Patches" > group "Patches" > option "Never" and page "Afterwards" > group "Late" > option "Asks too soon" both install the same 1 file(s) to the same place (meshes/c.nif).
+tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/1: warning FOMOD105: Page "Extras" > group "Extras" > option "Overlap A" and page "Extras" > group "Extras" > option "Overlap B" both install 1 file(s) to the same place with the same priority (textures/problems/same.dds): which one ends up installed depends only on how their source paths sort. If one is meant to replace the other, give it a higher "priority"; if they're alternatives, put them in one SelectExactlyOne group.
+tests/projects/problems/fomod/fomod.json /requiredFiles: warning FOMOD114: required files: It installs empty files (0 bytes): Core/Empty.esp.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/1/files/0: warning FOMOD112: page "Patches" > group "Patches" > option "Never": It installs files where the game won't look for them: meshes/b.dds (1 file) belong in textures/. Check the item's "destination": a folder's contents go into its destination.
+tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/2/files/1: error FOMOD110: page "Extras" > group "Extras" > option "Too early": It installs to "textures/bad|name.dds", which has a character Windows doesn't allow in file names (|).
+tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/2: warning FOMOD113: page "Extras" > group "Extras" > option "Too early": It installs into a "Data" folder inside Data (data/meshes/c.nif): destinations are already relative to Data, so leave "Data/" out.
+tests/projects/problems/fomod/fomod.json /steps/4/groups/0/options/0/files/0: warning FOMOD112: page "Afterwards" > group "Late" > option "Sets late": It installs files where the game won't look for them: meshes/b.dds (1 file) belong in textures/. Check the item's "destination": a folder's contents go into its destination.
+tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/3: warning FOMOD116: The same folder is written with different capitals: "Textures" (page "Extras" > group "Extras" > option "Capitals"), "textures" (page "Textures" > group "Resolution" > option "2K"). Windows treats them as one, but on Linux and Steam Deck they become separate folders.
+tests/projects/problems/fomod/fomod.json /requiredFiles/0: warning FOMOD115: required files: It installs "Other - Textures.bsa", but no plugin named "Other.esp/.esm/.esl": the game loads an archive only with a plugin of the same name ("Other - Textures" counts too).
+tests/projects/problems/fomod/fomod.json: note FOMOD122: The mod holds system or backup files (not installed): Thumbs.db.
+tests/projects/problems/fomod/fomod.json: warning FOMOD101: No option or rule installs these game files: Unused/ (1 file). Add them to an option, or delete them from the mod.
+tests/projects/problems/fomod/fomod.json: note FOMOD101: Not installed (fine for readmes and screenshots): Notes/ (1 file).
+tests/projects/problems/fomod/fomod.json /steps/0/groups/0/options/0/image: warning FOMOD123: "fomod/images/pic.dds" isn't a PNG, JPEG, GIF or BMP image, which is all mod managers reliably show.
+tests/projects/problems/fomod/fomod.json /info: note FOMOD127: The info has no author, version: mod managers show these from info.xml.
+tests/projects/problems/fomod/fomod.json /stepOrder: note FOMOD126: The pages are sorted by name (Ascending), so they show as "Afterwards", "Extras", "Hidden", "Patches", "Textures", not in the order written. Use "Explicit" to keep the written order.
+2 error(s), 19 warning(s), 20 note(s)
+## problems (check)
+exit 1
+tests/projects/problems: script fomod/ModuleConfig.xml (XmlScript 5.0), loads in the installer
+tests/projects/problems/fomod/fomod.json: warning FOMOD125: The project hasn't been built yet: run `fomod-tool build`.
+tests/projects/problems/fomod/fomod.json /module/dependencies: error FOMOD102: the mod's requirements: The mod can never be installed: its requirements can never hold (it needs "Needed.esp" to be both Active and Missing).
+tests/projects/problems/fomod/fomod.json /steps/1/visible: warning FOMOD102: page "Hidden": The page is never shown: its "visible" condition can never hold (flag "mode" is set to "on", never to "On" (values are compared exactly, case included)). So these options never install: "Unreachable".
+tests/projects/problems/fomod/fomod.json /steps/2/visible: warning FOMOD121: page "Patches": The page is hidden unless plugins or versions are detected. Detection fails when a plugin is installed but disabled, or the manager can't read the game version, and then the user can't choose these options at all. Show the page and pre-select with "Recommended" patterns instead.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/0/type/patterns/1: warning FOMOD119: page "Patches" > group "Patches" > option "Base patch": This type rule has the same condition as an earlier one, which always matches first, so it never applies.
+tests/projects/problems/fomod/fomod.json /conditionalFiles/0/when: warning FOMOD102: conditional files #1: These files never install: their condition can never hold (an empty "any" never holds): textures/b.dds.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/2/type/patterns/0/when: warning FOMOD120: page "Patches" > group "Patches" > option "Self test": Tests "Problems.esp", which this mod installs itself: during a first install it isn't there yet, so the test fails.
+tests/projects/problems/fomod/fomod.json /steps/4/groups/0/options/1/type/patterns/0/when: warning FOMOD104: page "Afterwards" > group "Late" > option "Asks too soon": A type rule tests flag "mode" = "on", which only later pages set: when this option is shown the flag can't have that value yet.
+tests/projects/problems/fomod/fomod.json /steps/0/groups/0/options/3: warning FOMOD106: page "Textures" > group "Resolution" > option "Empty choice": It installs no files and sets no flags, so choosing it does nothing.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/0/type: warning FOMOD121: page "Patches" > group "Patches" > option "Base patch": It is blocked (NotUsable) unless plugins or versions are detected. Detection fails when a plugin is installed but disabled, or the manager can't read the game version, and then the user can't choose it. Use "default": "Optional" with a "Recommended" pattern: it's pre-selected when detected and still choosable when not.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/1: warning FOMOD107: page "Patches" > group "Patches" > option "Never": It is always NotUsable, so it can never be chosen and never installs.
+tests/projects/problems/fomod/fomod.json /steps/0/groups/0: warning FOMOD117: page "Textures" > group "Resolution": 2 options are Recommended, but only one can be chosen in a SelectExactlyOne group: the installer pre-selects the first.
+tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/1: warning FOMOD105: Page "Extras" > group "Extras" > option "Overlap A" and page "Extras" > group "Extras" > option "Overlap B" both install 1 file(s) to the same place with the same priority (textures/problems/same.dds): which one ends up installed depends only on how their source paths sort. If one is meant to replace the other, give it a higher "priority"; if they're alternatives, put them in one SelectExactlyOne group.
+tests/projects/problems/fomod/fomod.json /requiredFiles: warning FOMOD114: required files: It installs empty files (0 bytes): Core/Empty.esp.
+tests/projects/problems/fomod/fomod.json /steps/2/groups/0/options/1/files/0: warning FOMOD112: page "Patches" > group "Patches" > option "Never": It installs files where the game won't look for them: meshes/b.dds (1 file) belong in textures/. Check the item's "destination": a folder's contents go into its destination.
+tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/2/files/1: error FOMOD110: page "Extras" > group "Extras" > option "Too early": It installs to "textures/bad|name.dds", which has a character Windows doesn't allow in file names (|).
+tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/2: warning FOMOD113: page "Extras" > group "Extras" > option "Too early": It installs into a "Data" folder inside Data (data/meshes/c.nif): destinations are already relative to Data, so leave "Data/" out.
+tests/projects/problems/fomod/fomod.json /steps/4/groups/0/options/0/files/0: warning FOMOD112: page "Afterwards" > group "Late" > option "Sets late": It installs files where the game won't look for them: meshes/b.dds (1 file) belong in textures/. Check the item's "destination": a folder's contents go into its destination.
+tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/3: warning FOMOD116: The same folder is written with different capitals: "Textures" (page "Extras" > group "Extras" > option "Capitals"), "textures" (page "Textures" > group "Resolution" > option "2K"). Windows treats them as one, but on Linux and Steam Deck they become separate folders.
+tests/projects/problems/fomod/fomod.json /requiredFiles/0: warning FOMOD115: required files: It installs "Other - Textures.bsa", but no plugin named "Other.esp/.esm/.esl": the game loads an archive only with a plugin of the same name ("Other - Textures" counts too).
+tests/projects/problems/fomod/fomod.json: warning FOMOD101: No option or rule installs these game files: Unused/ (1 file). Add them to an option, or delete them from the mod.
+tests/projects/problems/fomod/fomod.json /steps/0/groups/0/options/0/image: warning FOMOD123: "fomod/images/pic.dds" isn't a PNG, JPEG, GIF or BMP image, which is all mod managers reliably show.
+2 error(s), 20 warning(s), 20 note(s) not shown (--all shows them)

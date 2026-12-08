@@ -60,6 +60,7 @@ namespace fomod::tools
                 ArchiveEntry entry;
                 entry.isDirectory = it->is_directory();
                 entry.name = NormalizeName(FromPath(rel.generic_string()), entry.isDirectory);
+                if (!entry.isDirectory) entry.size = static_cast<std::uint64_t>(it->file_size(ec));
                 if (!entry.isDirectory && (!wanted || wanted(entry.name)))
                 {
                     auto data = ReadFile(it->path());
@@ -102,6 +103,7 @@ namespace fomod::tools
             else if (const char *n = archive_entry_pathname(e))
                 name = Utf8ToUtf16(n);
             entry.name = NormalizeName(name, entry.isDirectory);
+            if (!entry.isDirectory && archive_entry_size_is_set(e)) entry.size = static_cast<std::uint64_t>(archive_entry_size(e));
             if (!entry.isDirectory && wanted && !wanted(entry.name))
             {
                 if (archive_read_data_skip(a) != ARCHIVE_OK)
@@ -130,6 +132,7 @@ namespace fomod::tools
                     throw std::runtime_error("cannot read archive entry: " + err);
                 }
             }
+            if (!entry.isDirectory && !entry.data.empty()) entry.size = entry.data.size();
             result.m_entries.push_back(std::move(entry));
         }
         if (rc != ARCHIVE_EOF)
@@ -148,11 +151,13 @@ namespace fomod::tools
             if (!e.isDirectory && EqualsIgnoreCase(e.name, normalizedName))
             {
                 e.data = std::move(data);
+                e.size = e.data.size();
                 return;
             }
         ArchiveEntry entry;
         entry.name = normalizedName;
         entry.data = std::move(data);
+        entry.size = entry.data.size();
         m_entries.push_back(std::move(entry));
         std::sort(m_entries.begin(), m_entries.end(),
                   [](const ArchiveEntry &a, const ArchiveEntry &b) { return CompareOrdinal(a.name, b.name) < 0; });

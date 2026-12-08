@@ -1,0 +1,36 @@
+// What a FOMOD installer actually does with a mod's files, and the mistakes in it that the
+// schema can't see: files it never installs, conditions that can never hold and what they
+// block, files that overwrite each other by accident, options that do nothing or can never be
+// chosen, files going to the wrong folder, empty files, BSAs without their plugin, and more.
+//
+// It works on a project (fomod.json, or one exported from a ModuleConfig.xml) and the list of
+// the mod's files, so every finding names a JSON pointer into the project.
+#pragma once
+
+#include "project.hpp"
+#include "validator.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace fomod::analysis
+{
+    struct ModFile
+    {
+        std::string path;        // relative to the mod root (where fomod/ is), '/' separators
+        std::uint64_t size = 0;
+    };
+
+    struct Finding
+    {
+        Severity severity = Severity::Warning;
+        std::string code;        // FOMOD1xx
+        std::string where;       // JSON pointer into the project ("" = the whole mod)
+        std::string context;     // page "X" > group "Y" > option "Z", when there is one
+        std::string message;
+    };
+
+    // The project must have passed project::Check.
+    std::vector<Finding> Analyze(const project::json &project, const std::vector<ModFile> &files);
+}

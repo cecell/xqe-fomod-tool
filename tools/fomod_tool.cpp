@@ -3,7 +3,8 @@
 //
 //   fomod-tool new <mod folder> [--name <text>] [--force]
 //   fomod-tool export-json <archive|mod folder|ModuleConfig.xml> [--write | --out <file>] [--force]
-//   fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json] [--strict] [--no-lint] [--stop-patterns <file>]
+//   fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json] [--all] [--strict] [--no-lint] [--stop-patterns <file>]
+//   fomod-tool check <mod folder|archive|fomod.json> [--json] [--all] [--strict] [--no-lint] [--stop-patterns <file>]
 //   fomod-tool validate <archive|folder> [--json] [--stop-patterns <file>] [--no-lint] [--strict]
 //   fomod-tool lint <file.xml|archive|folder> [--json] [--no-schema]
 //   fomod-tool format <file.xml> [--indent N] [--write]
@@ -11,6 +12,7 @@
 //
 // Exit code: 0 = no errors (with --strict: no errors or warnings), 1 = problems found,
 // 2 = usage or I/O error.
+#include "analysis.hpp"
 #include "archive.hpp"
 #include "delegates.hpp"
 #include "dotnet.hpp"
@@ -57,7 +59,8 @@ namespace
         std::cerr << "usage:\n"
                      "  fomod-tool new <mod folder> [--name <text>] [--force]\n"
                      "  fomod-tool export-json <archive|mod folder|ModuleConfig.xml> [--write | --out <file>] [--force]\n"
-                     "  fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json] [--strict] [--no-lint] [--stop-patterns <file>]\n"
+                     "  fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json] [--all] [--strict] [--no-lint] [--stop-patterns <file>]\n"
+                     "  fomod-tool check <mod folder|archive|fomod.json> [--json] [--all] [--strict] [--no-lint] [--stop-patterns <file>]\n"
                      "  fomod-tool validate <archive|folder> [--json] [--stop-patterns <file>] [--no-lint] [--strict]\n"
                      "  fomod-tool lint <file.xml|archive|folder> [--json] [--no-schema] [--strict]\n"
                      "  fomod-tool format <file.xml> [--indent N] [--write]\n"
@@ -227,6 +230,94 @@ namespace
         return (n.where.empty() ? std::string() : n.where + ": ") + n.message + "\n";
     }
 
+    // ---- check: validate + analysis, shown the same way by check and build ---------------------
+    // The mod's files relative to the folder that holds fomod/ (the script's path prefix).
+    std::vector<analysis::ModFile> ModFiles(const tools::ModArchive &archive, const ValidationReport &report)
+    {
+        ustr prefix;
+        if (report.scriptPath)
+            prefix = path::GetDirectoryName(path::GetDirectoryName(nstr(*report.scriptPath))).value_or(ustr());
+        if (!prefix.empty()) prefix += path::DirectorySeparatorChar;
+        std::vector<analysis::ModFile> files;
+        for (const auto &e : archive.Entries())
+        {
+            if (e.isDirectory || !StartsWithIgnoreCase(e.name, prefix)) continue;
+            const ustr rel = Replace(e.name.substr(prefix.size()), path::DirectorySeparatorChar, u'/');
+            files.push_back(analysis::ModFile{Utf16ToUtf8(rel), e.size});
+        }
+        return files;
+    }
+
+    struct CheckReport
+    {
+        ValidationReport validation;
+        std::vector<analysis::Finding> findings;
+        std::string projectLabel; // where findings point: the fomod.json, or the ModuleConfig.xml they were exported from
+    };
+
+    const char *SeverityName(Severity s)
+    {
+        return s == Severity::Error ? "error" : s == Severity::Warning ? "warning" : "note";
+    }
+
+    // Prints the report (notes only with `all`) and gives the exit code.
+    int PrintCheck(const CheckReport &r, const std::string &target, bool all, bool strict, bool asJson, json *into)
+    {
+        int errors = 0, warnings = 0, notes = 0, hidden = 0;
+        const auto count = [&](Severity s) {
+            (s == Severity::Error ? errors : s == Severity::Warning ? warnings : notes)++;
+            if (s == Severity::Info && !all) ++hidden;
+        };
+        for (const auto &d : r.validation.diagnostics) count(d.severity);
+        for (const auto &f : r.findings) count(f.severity);
+        if (asJson || into)
+        {
+            json out = json::object();
+            out["valid"] = errors == 0;
+            out["scriptPath"] = r.validation.scriptPath ? json(Utf16ToUtf8(*r.validation.scriptPath)) : json(nullptr);
+            out["loadable"] = r.validation.loadable;
+            out["errors"] = errors;
+            out["warnings"] = warnings;
+            out["notes"] = notes;
+            out["hiddenNotes"] = hidden;
+            json list = json::array();
+            for (const auto &d : r.validation.diagnostics)
+            {
+                if (d.severity == Severity::Info && !all) continue;
+                list.push_back(json{{"severity", SeverityName(d.severity)}, {"code", Utf16ToUtf8(d.code)}, {"message", Utf16ToUtf8(d.message)},
+                                    {"file", Utf16ToUtf8(d.file)}, {"line", d.line}});
+            }
+            for (const auto &f : r.findings)
+            {
+                if (f.severity == Severity::Info && !all) continue;
+                list.push_back(json{{"severity", SeverityName(f.severity)}, {"code", f.code}, {"message", f.message},
+                                    {"where", f.where}, {"context", f.context}});
+            }
+            out["findings"] = list;
+            if (into)
+                *into = out;
+            else
+                Out(out.dump() + "\n");
+        }
+        else
+        {
+            Out(target + ": " + (r.validation.scriptPath ? "script " + Utf16ToUtf8(*r.validation.scriptPath) : std::string("no installer script")) +
+                (r.validation.scriptVersion ? " (XmlScript " + Utf16ToUtf8(*r.validation.scriptVersion) + ")" : "") +
+                (r.validation.scriptPath ? (r.validation.loadable ? ", loads in the installer" : ", does NOT load in the installer") : "") + "\n");
+            for (const auto &d : r.validation.diagnostics)
+                if (d.severity != Severity::Info || all) Out(Describe(d, target));
+            for (const auto &f : r.findings)
+            {
+                if (f.severity == Severity::Info && !all) continue;
+                Out(r.projectLabel + (f.where.empty() ? "" : " " + f.where) + ": " + SeverityName(f.severity) + " " + f.code + ": " +
+                    (f.context.empty() ? "" : f.context + ": ") + f.message + "\n");
+            }
+            Out(std::to_string(errors) + " error(s), " + std::to_string(warnings) + " warning(s)" +
+                (hidden ? ", " + std::to_string(hidden) + " note(s) not shown (--all shows them)" : ", " + std::to_string(notes) + " note(s)") + "\n");
+        }
+        return errors || (strict && warnings) ? 1 : 0;
+    }
+
     int New(const std::vector<std::string> &args)
     {
         std::string target, name;
@@ -347,12 +438,13 @@ namespace
     int Build(const std::vector<std::string> &args)
     {
         std::string target, modArg;
-        bool dryRun = false, force = false, asJson = false, strict = false;
+        bool dryRun = false, force = false, asJson = false, strict = false, all = false;
         ValidateOptions options;
         for (const auto &p : kDefaultStopPatterns) options.stopPatterns.push_back(FromAscii(p));
         for (std::size_t i = 0; i < args.size(); ++i)
         {
             if (args[i] == "--dry-run") dryRun = true;
+            else if (args[i] == "--all") all = true;
             else if (args[i] == "--force") force = true;
             else if (args[i] == "--json") asJson = true;
             else if (args[i] == "--strict") strict = true;
@@ -396,7 +488,8 @@ namespace
         }
         if (problems.empty()) problems = project::Check(p);
 
-        const auto report = [&](bool written, const std::vector<std::string> &files, const ValidationReport *validation) {
+        int exitCode = 1;
+        const auto report = [&](bool written, const std::vector<std::string> &files, const CheckReport *check) {
             if (asJson)
             {
                 json out = json::object();
@@ -405,7 +498,9 @@ namespace
                 json errs = json::array();
                 for (const auto &n : problems) errs.push_back(json{{"where", n.where}, {"message", n.message}});
                 out["projectErrors"] = errs;
-                out["validation"] = validation ? json::parse(Utf16ToUtf8(SerializeReport(*validation))) : json(nullptr);
+                json c = nullptr;
+                if (check) exitCode = PrintCheck(*check, Display(mod), all, strict, true, &c);
+                out["check"] = c;
                 Out(out.dump() + "\n");
                 return;
             }
@@ -418,7 +513,7 @@ namespace
             std::string list;
             for (const auto &f : files) list += (list.empty() ? "" : ", ") + f;
             Out((written ? "wrote " + list : "dry run, nothing written (would write " + list + ")") + "\n");
-            if (validation) PrintReport(*validation, Display(mod));
+            if (check) exitCode = PrintCheck(*check, Display(mod), all, strict, false, nullptr);
         };
         if (!problems.empty())
         {
@@ -452,12 +547,122 @@ namespace
             WriteBytes(configFile, config);
             if (infoXml) WriteBytes(infoFile, *infoXml);
         }
-        const auto validation = ValidateFomod(archive.FileList(), [&](const ustr &name) -> std::optional<std::vector<std::uint8_t>> {
+        CheckReport check;
+        check.validation = ValidateFomod(archive.FileList(), [&](const ustr &name) -> std::optional<std::vector<std::uint8_t>> {
             if (const auto *e = archive.Find(name)) return e->data;
             return std::nullopt;
         }, options);
-        report(!dryRun, files, &validation);
-        return ExitCode(validation.diagnostics, strict);
+        check.findings = analysis::Analyze(p, ModFiles(archive, check.validation));
+        check.projectLabel = Display(projectFile);
+        report(!dryRun, files, &check);
+        return exitCode;
+    }
+
+    int Check(const std::vector<std::string> &args)
+    {
+        std::string target;
+        bool asJson = false, strict = false, all = false;
+        ValidateOptions options;
+        for (const auto &p : kDefaultStopPatterns) options.stopPatterns.push_back(FromAscii(p));
+        for (std::size_t i = 0; i < args.size(); ++i)
+        {
+            if (args[i] == "--json") asJson = true;
+            else if (args[i] == "--strict") strict = true;
+            else if (args[i] == "--all") all = true;
+            else if (args[i] == "--no-lint") options.lint = false;
+            else if (args[i] == "--stop-patterns" && i + 1 < args.size()) options.stopPatterns = LoadStopPatterns(args[++i]);
+            else if (target.empty()) target = args[i];
+            else return Usage();
+        }
+        if (target.empty()) return Usage();
+        std::error_code ec;
+        const fs::path t = fs::u8path(target);
+        fs::path mod = t, projectFile;
+        if (fs::is_regular_file(t, ec) && EqualsIgnoreCase(tools::FromPath(t.extension()), u".json"))
+        {
+            projectFile = t;
+            const fs::path parent = t.parent_path().empty() ? fs::path(".") : t.parent_path();
+            mod = EqualsIgnoreCase(tools::FromPath(FolderOf(parent).filename()), u"fomod") ? FolderOf(parent).parent_path() : parent;
+        }
+        auto archive = tools::ModArchive::Open(mod, Wanted);
+        const auto reader = [&](const ustr &name) -> std::optional<std::vector<std::uint8_t>> {
+            if (const auto *e = archive.Find(name)) return e->data;
+            return std::nullopt;
+        };
+        CheckReport report;
+        report.validation = ValidateFomod(archive.FileList(), reader, options);
+        const ustr scriptDir = report.validation.scriptPath ? path::GetDirectoryName(nstr(*report.validation.scriptPath)).value_or(ustr()) : ustr(u"fomod");
+        if (projectFile.empty() && fs::is_directory(mod, ec))
+        {
+            const fs::path candidate = mod / tools::ToPath(scriptDir) / "fomod.json";
+            if (fs::is_regular_file(candidate, ec)) projectFile = candidate;
+        }
+        if (!projectFile.empty() && !fs::is_directory(mod, ec)) return Fail(Display(mod) + " is not a folder");
+
+        json p;
+        if (!projectFile.empty())
+        {
+            // the project is the source: check it, and that the built files are up to date
+            auto bytes = tools::ReadFile(projectFile);
+            if (!bytes) return Fail("cannot read " + Display(projectFile));
+            std::string text(bytes->begin(), bytes->end());
+            if (text.size() >= 3 && text.compare(0, 3, "\xEF\xBB\xBF") == 0) text.erase(0, 3);
+            std::vector<project::Note> problems;
+            try
+            {
+                p = json::parse(text, nullptr, true, true);
+                problems = project::Check(p);
+            }
+            catch (const json::parse_error &e)
+            {
+                problems.push_back({"", std::string("not valid JSON: ") + e.what()});
+            }
+            if (!problems.empty())
+            {
+                for (const auto &n : problems) Out(Display(projectFile) + ": " + (n.where.empty() ? "" : n.where + ": ") + "error: " + n.message + "\n");
+                Out(std::to_string(problems.size()) + " error(s) in " + Display(projectFile) + "; fix them before anything else can be checked\n");
+                return 1;
+            }
+            report.projectLabel = Display(projectFile);
+            const ustr configName = scriptDir + (scriptDir.empty() ? u"" : ustr(1, path::DirectorySeparatorChar)) + u"ModuleConfig.xml";
+            const std::string expected = project::WriteModuleConfig(p);
+            if (const auto *built = archive.Find(configName); !built)
+                report.findings.push_back({Severity::Warning, "FOMOD125", "", "", "The project hasn't been built yet: run `fomod-tool build`."});
+            else if (std::string(built->data.begin(), built->data.end()).find(project::kGeneratedMarker) == std::string::npos)
+                report.findings.push_back({Severity::Warning, "FOMOD125", "", "",
+                                           "ModuleConfig.xml wasn't built from fomod.json, so it doesn't install what fomod.json says: run `fomod-tool build --force`."});
+            else if (std::string(built->data.begin(), built->data.end()) != expected)
+                report.findings.push_back({Severity::Warning, "FOMOD125", "", "",
+                                           "fomod.json changed since ModuleConfig.xml was built: run `fomod-tool build`."});
+            // validate what the project builds, as build would write it
+            archive.Put(Replace(configName, u'/', path::DirectorySeparatorChar), std::vector<std::uint8_t>(expected.begin(), expected.end()));
+            if (const auto info = project::WriteInfo(p))
+                archive.Put(scriptDir + (scriptDir.empty() ? u"" : ustr(1, path::DirectorySeparatorChar)) + u"info.xml",
+                            std::vector<std::uint8_t>(info->begin(), info->end()));
+            report.validation = ValidateFomod(archive.FileList(), reader, options);
+        }
+        else if (report.validation.scriptPath)
+        {
+            // no project: look at the installer through the project it exports to
+            const auto bytes = reader(*report.validation.scriptPath);
+            try
+            {
+                std::vector<project::Note> notes;
+                if (bytes) p = project::Export(ByteToString(*bytes), std::nullopt, notes);
+                if (!p.is_null() && !project::Check(p).empty()) p = nullptr;
+            }
+            catch (const std::exception &)
+            {
+                p = nullptr; // the validator has already said why it can't be read
+            }
+            report.projectLabel = Display(t) + ":" + Utf16ToUtf8(Replace(*report.validation.scriptPath, u'\\', u'/'));
+        }
+        if (!p.is_null())
+        {
+            const auto findings = analysis::Analyze(p, ModFiles(archive, report.validation));
+            report.findings.insert(report.findings.end(), findings.begin(), findings.end());
+        }
+        return PrintCheck(report, Display(t), all, strict, asJson, nullptr);
     }
 
     int Lint(const std::vector<std::string> &args)
@@ -584,6 +789,7 @@ int main(int argc, char **argv)
         if (command == "new") return New(args);
         if (command == "export-json") return ExportJson(args);
         if (command == "build") return Build(args);
+        if (command == "check") return Check(args);
         if (command == "validate") return Validate(args);
         if (command == "lint") return Lint(args);
         if (command == "format") return Format(args);

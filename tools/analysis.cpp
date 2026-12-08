@@ -1,0 +1,1036 @@
+#include "analysis.hpp"
+
+#include "text.hpp"
+
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+
+namespace fomod::analysis
+{
+    namespace
+    {
+        using json = project::json;
+
+        // ---- strings and paths ----------------------------------------------------------------
+        std::string Lower(const std::string &s)
+        {
+            return Utf16ToUtf8(ToLowerInvariant(Utf8ToUtf16(s)));
+        }
+
+        // '/' separators, no "./" or leading '/', no doubled or trailing separators.
+        std::string Slashes(std::string s)
+        {
+            std::replace(s.begin(), s.end(), '\\', '/');
+            std::string out;
+            for (char c : s)
+                if (!(c == '/' && (out.empty() || out.back() == '/'))) out += c;
+            while (out.size() >= 2 && out.compare(0, 2, "./") == 0) out.erase(0, 2);
+            while (!out.empty() && out.back() == '/') out.pop_back();
+            return out;
+        }
+
+        std::string Key(const std::string &s) { return Lower(Slashes(s)); }
+
+        std::string FileName(const std::string &path)
+        {
+            const auto p = path.find_last_of('/');
+            return p == std::string::npos ? path : path.substr(p + 1);
+        }
+
+        std::string DirOf(const std::string &path)
+        {
+            const auto p = path.find_last_of('/');
+            return p == std::string::npos ? std::string() : path.substr(0, p);
+        }
+
+        std::string Ext(const std::string &path)
+        {
+            const std::string name = FileName(path);
+            const auto p = name.find_last_of('.');
+            return p == std::string::npos ? std::string() : Lower(name.substr(p + 1));
+        }
+
+        bool StartsWith(const std::string &s, const std::string &prefix)
+        {
+            return s.size() >= prefix.size() && s.compare(0, prefix.size(), prefix) == 0;
+        }
+
+        std::string Quote(const std::string &s) { return "\"" + s + "\""; }
+
+        std::string Files(std::size_t n) { return std::to_string(n) + (n == 1 ? " file" : " files"); }
+
+        std::string Cap(std::string s)
+        {
+            if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 'a' + 'A');
+            return s;
+        }
+
+        std::string List(const std::vector<std::string> &items, std::size_t max = 6)
+        {
+            std::string out;
+            for (std::size_t i = 0; i < items.size() && i < max; ++i) out += (i ? ", " : "") + items[i];
+            if (items.size() > max) out += " and " + std::to_string(items.size() - max) + " more";
+            return out;
+        }
+
+        const std::set<std::string> kPluginExts{"esp", "esm", "esl"};
+        const std::set<std::string> kArchiveExts{"bsa", "ba2"};
+        // files the game or its extenders use; anything else (readmes, screenshots) is documentation
+        const std::set<std::string> kGameExts{"esp", "esm", "esl", "bsa", "ba2", "dds", "nif", "kf", "hkx", "tri", "pex", "psc",
+                                              "fuz", "wav", "xwm", "lip", "dll", "swf", "seq", "ini", "json", "toml", "strings",
+                                              "dlstrings", "ilstrings", "bgsm", "bgem", "egm", "btr", "bto", "lod", "txt_dll"};
+        const std::set<std::string> kImageExts{"png", "jpg", "jpeg", "gif", "bmp"};
+
+        // ---- the installer's view: units and what they write -----------------------------------
+        struct Mapping
+        {
+            std::string source;      // mod file, as listed
+            std::string dest;        // where it goes in Data, '/' separators, as written
+            std::string destKey;     // lower case
+            long long priority = 0;  // as the installer compares it
+            std::string item;        // JSON pointer of the file/folder item
+        };
+
+        struct Unit
+        {
+            enum class Kind { Required, Option, Conditional } kind = Kind::Option;
+            std::string where;       // JSON pointer
+            std::string label;       // human context
+            int step = -1, group = -1, option = -1;
+            std::string groupType;
+            std::vector<Mapping> maps;
+        };
+
+        class Analyzer
+        {
+        public:
+            Analyzer(const json &p, const std::vector<ModFile> &files) : m_p(p), m_files(files)
+            {
+                for (std::size_t i = 0; i < files.size(); ++i) m_byKey[Key(files[i].path)] = i;
+            }
+
+            std::vector<Finding> Run()
+            {
+                CollectFlags();
+                BuildUnits();
+                CheckConditions();
+                CheckFlagOrder();
+                CheckOptions();
+                CheckGroups();
+                CheckConflicts();
+                CheckPaths();
+                CheckBsas();
+                CheckOrphans();
+                CheckImages();
+                CheckInfo();
+                CheckSortOrder();
+                return std::move(m_out);
+            }
+
+        private:
+            const json &m_p;
+            const std::vector<ModFile> &m_files;
+            std::map<std::string, std::size_t> m_byKey; // file key -> index
+            std::vector<Unit> m_units;
+            std::vector<Finding> m_out;
+            // flag name -> value -> display positions of the steps whose options set it
+            std::map<std::string, std::map<std::string, std::vector<int>>> m_flagSets;
+            std::vector<int> m_stepPos; // step index -> display position
+
+            void Add(Severity s, const char *code, const std::string &where, const std::string &context, std::string message)
+            {
+                m_out.push_back(Finding{s, code, where, context, std::move(message)});
+            }
+
+            static std::string P(const std::string &base, const char *key) { return base + "/" + key; }
+            static std::string P(const std::string &base, std::size_t i) { return base + "/" + std::to_string(i); }
+
+            const json &Steps() const
+            {
+                static const json empty = json::array();
+                return m_p.contains("steps") ? m_p["steps"] : empty;
+            }
+
+            std::string StepLabel(std::size_t s) const { return "page " + Quote(Steps()[s]["name"].get<std::string>()); }
+            std::string GroupLabel(std::size_t s, std::size_t g) const
+            {
+                return StepLabel(s) + " > group " + Quote(Steps()[s]["groups"][g]["name"].get<std::string>());
+            }
+            std::string OptionLabel(std::size_t s, std::size_t g, std::size_t o) const
+            {
+                return GroupLabel(s, g) + " > option " + Quote(Steps()[s]["groups"][g]["options"][o]["name"].get<std::string>());
+            }
+
+            static std::string OrderOf(const json &j, const char *key) { return j.contains(key) ? j[key].get<std::string>() : "Explicit"; }
+
+            // The order things are shown in: the listed order, or sorted by name.
+            static std::vector<std::size_t> DisplayOrder(const json &items, const std::string &order)
+            {
+                std::vector<std::size_t> idx(items.size());
+                for (std::size_t i = 0; i < idx.size(); ++i) idx[i] = i;
+                if (order == "Explicit") return idx;
+                std::stable_sort(idx.begin(), idx.end(), [&](std::size_t a, std::size_t b) {
+                    const int c = CompareOrdinalIgnoreCase(Utf8ToUtf16(items[a]["name"].get<std::string>()),
+                                                           Utf8ToUtf16(items[b]["name"].get<std::string>()));
+                    return order == "Ascending" ? c < 0 : c > 0;
+                });
+                return idx;
+            }
+
+            void CollectFlags()
+            {
+                const json &steps = Steps();
+                const auto order = DisplayOrder(steps, OrderOf(m_p, "stepOrder"));
+                m_stepPos.assign(steps.size(), 0);
+                for (std::size_t pos = 0; pos < order.size(); ++pos) m_stepPos[order[pos]] = static_cast<int>(pos);
+                for (std::size_t s = 0; s < steps.size(); ++s)
+                    for (const json &g : steps[s]["groups"])
+                        for (const json &o : g["options"])
+                            if (o.contains("flags"))
+                                for (const json &f : o["flags"])
+                                    m_flagSets[f["name"].get<std::string>()][f["value"].get<std::string>()].push_back(m_stepPos[s]);
+            }
+
+            // ---- units -----------------------------------------------------------------------------
+            void Resolve(const json &item, const std::string &where, long long offset, std::vector<Mapping> &out)
+            {
+                const bool folder = item.contains("folder");
+                const std::string source = Slashes(item[folder ? "folder" : "file"].get<std::string>());
+                const bool hasDest = item.contains("destination");
+                const std::string rawDest = hasDest ? item["destination"].get<std::string>() : source;
+                const long long priority = item.contains("priority") ? item["priority"].get<long long>() : 0;
+                if (!folder)
+                {
+                    const auto it = m_byKey.find(Lower(source));
+                    if (it == m_byKey.end()) return; // reported by FOMOD020
+                    std::string dest = rawDest;
+                    if (!dest.empty() && (dest.back() == '/' || dest.back() == '\\')) dest += FileName(source);
+                    dest = Slashes(dest);
+                    out.push_back(Mapping{m_files[it->second].path, dest, Lower(dest), priority + offset, where});
+                    return;
+                }
+                const std::string base = Slashes(rawDest);
+                const std::string prefix = Lower(source).empty() ? std::string() : Lower(source) + "/";
+                for (auto it = m_byKey.lower_bound(prefix); it != m_byKey.end() && StartsWith(it->first, prefix); ++it)
+                {
+                    const std::string &path = m_files[it->second].path;
+                    const std::string rel = Slashes(path).substr(prefix.size());
+                    const std::string dest = base.empty() ? rel : base + "/" + rel;
+                    out.push_back(Mapping{path, dest, Lower(dest), priority, where}); // folders get no offset
+                }
+            }
+
+            void BuildUnits()
+            {
+                const long long kOffset = 1000000000;
+                if (m_p.contains("requiredFiles"))
+                {
+                    Unit u;
+                    u.kind = Unit::Kind::Required;
+                    u.where = "/requiredFiles";
+                    u.label = "required files";
+                    for (std::size_t i = 0; i < m_p["requiredFiles"].size(); ++i)
+                        Resolve(m_p["requiredFiles"][i], P(u.where, i), -kOffset, u.maps);
+                    m_units.push_back(std::move(u));
+                }
+                const json &steps = Steps();
+                for (std::size_t s = 0; s < steps.size(); ++s)
+                    for (std::size_t g = 0; g < steps[s]["groups"].size(); ++g)
+                    {
+                        const json &group = steps[s]["groups"][g];
+                        for (std::size_t o = 0; o < group["options"].size(); ++o)
+                        {
+                            const json &option = group["options"][o];
+                            Unit u;
+                            u.where = "/steps/" + std::to_string(s) + "/groups/" + std::to_string(g) + "/options/" + std::to_string(o);
+                            u.label = OptionLabel(s, g, o);
+                            u.step = static_cast<int>(s);
+                            u.group = static_cast<int>(g);
+                            u.option = static_cast<int>(o);
+                            u.groupType = group["type"].get<std::string>();
+                            if (option.contains("files"))
+                                for (std::size_t i = 0; i < option["files"].size(); ++i)
+                                    Resolve(option["files"][i], P(P(u.where, "files"), i), 0, u.maps);
+                            m_units.push_back(std::move(u));
+                        }
+                    }
+                if (m_p.contains("conditionalFiles"))
+                    for (std::size_t c = 0; c < m_p["conditionalFiles"].size(); ++c)
+                    {
+                        Unit u;
+                        u.kind = Unit::Kind::Conditional;
+                        u.where = "/conditionalFiles/" + std::to_string(c);
+                        u.label = "conditional files #" + std::to_string(c + 1);
+                        for (std::size_t i = 0; i < m_p["conditionalFiles"][c]["files"].size(); ++i)
+                            Resolve(m_p["conditionalFiles"][c]["files"][i], P(P(u.where, "files"), i), kOffset, u.maps);
+                        m_units.push_back(std::move(u));
+                    }
+            }
+
+            // ---- conditions ------------------------------------------------------------------------
+            static void Leaves(const json &c, std::vector<const json *> &out)
+            {
+                if (c.contains("all"))
+                    for (const json &x : c["all"]) Leaves(x, out);
+                else
+                    out.push_back(&c);
+            }
+
+            // Why the condition can never hold, or nothing when it can.
+            std::optional<std::string> Never(const json &c) const
+            {
+                if (c.contains("flag"))
+                {
+                    const std::string name = c["flag"].get<std::string>(), value = c["value"].get<std::string>();
+                    if (value.empty()) return std::nullopt;
+                    const auto it = m_flagSets.find(name);
+                    if (it == m_flagSets.end()) return "no option ever sets flag " + Quote(name);
+                    if (it->second.count(value)) return std::nullopt;
+                    std::vector<std::string> values;
+                    for (const auto &[v, _] : it->second) values.push_back(Quote(v));
+                    for (const auto &[v, _] : it->second)
+                        if (Lower(v) == Lower(value))
+                            return "flag " + Quote(name) + " is set to " + Quote(v) + ", never to " + Quote(value) +
+                                   " (values are compared exactly, case included)";
+                    return "flag " + Quote(name) + " is only ever set to " + List(values);
+                }
+                if (c.contains("any"))
+                {
+                    if (c["any"].empty()) return std::string("an empty \"any\" never holds");
+                    std::vector<std::string> reasons;
+                    for (const json &x : c["any"])
+                    {
+                        const auto r = Never(x);
+                        if (!r) return std::nullopt;
+                        reasons.push_back(*r);
+                    }
+                    return "none of its alternatives can hold (" + List(reasons, 3) + ")";
+                }
+                if (c.contains("all"))
+                {
+                    std::vector<const json *> leaves;
+                    Leaves(c, leaves);
+                    std::map<std::string, std::pair<std::string, std::string>> plugins, flags; // key -> (name, state/value)
+                    for (const json *l : leaves)
+                    {
+                        if (l->contains("plugin"))
+                        {
+                            const std::string name = (*l)["plugin"].get<std::string>(), state = (*l)["state"].get<std::string>();
+                            auto [it, fresh] = plugins.emplace(Lower(name), std::make_pair(name, state));
+                            if (!fresh && it->second.second != state)
+                                return "it needs " + Quote(name) + " to be both " + it->second.second + " and " + state;
+                        }
+                        else if (l->contains("flag"))
+                        {
+                            const std::string name = (*l)["flag"].get<std::string>(), value = (*l)["value"].get<std::string>();
+                            auto [it, fresh] = flags.emplace(name, std::make_pair(name, value));
+                            if (!fresh && it->second.second != value)
+                                return "it needs flag " + Quote(name) + " to be both " +
+                                       (it->second.second.empty() ? std::string("unset") : Quote(it->second.second)) + " and " +
+                                       (value.empty() ? std::string("unset") : Quote(value));
+                        }
+                    }
+                    for (const json *l : leaves)
+                        if (auto r = Never(*l)) return r;
+                    return std::nullopt;
+                }
+                return std::nullopt; // plugin and version conditions depend on the user's setup
+            }
+
+            // A condition that only looks at the user's setup (plugins, versions), never at choices.
+            static bool DetectionOnly(const json &c)
+            {
+                if (c.contains("flag")) return false;
+                if (c.contains("all") || c.contains("any"))
+                {
+                    const json &items = c[c.contains("all") ? "all" : "any"];
+                    if (items.empty()) return false;
+                    for (const json &x : items)
+                        if (!DetectionOnly(x)) return false;
+                }
+                return true;
+            }
+
+            static void FlagsIn(const json &c, std::vector<std::pair<std::string, std::string>> &out)
+            {
+                if (c.contains("flag")) out.emplace_back(c["flag"].get<std::string>(), c["value"].get<std::string>());
+                for (const char *k : {"all", "any"})
+                    if (c.contains(k))
+                        for (const json &x : c[k]) FlagsIn(x, out);
+            }
+
+            std::vector<std::string> OptionNames(std::size_t s) const
+            {
+                std::vector<std::string> names;
+                for (const json &g : Steps()[s]["groups"])
+                    for (const json &o : g["options"]) names.push_back(Quote(o["name"].get<std::string>()));
+                return names;
+            }
+
+            void CheckConditions()
+            {
+                if (m_p["module"].contains("dependencies"))
+                    if (auto r = Never(m_p["module"]["dependencies"]))
+                        Add(Severity::Error, "FOMOD102", "/module/dependencies", "the mod's requirements",
+                            "The mod can never be installed: its requirements can never hold (" + *r + ").");
+                const json &steps = Steps();
+                for (std::size_t s = 0; s < steps.size(); ++s)
+                {
+                    const std::string at = "/steps/" + std::to_string(s);
+                    if (steps[s].contains("visible"))
+                    {
+                        if (auto r = Never(steps[s]["visible"]))
+                            Add(Severity::Warning, "FOMOD102", at + "/visible", StepLabel(s),
+                                "The page is never shown: its \"visible\" condition can never hold (" + *r + "). So these options never install: " +
+                                    List(OptionNames(s)) + ".");
+                        else if (DetectionOnly(steps[s]["visible"]))
+                            Add(Severity::Warning, "FOMOD121", at + "/visible", StepLabel(s),
+                                "The page is hidden unless plugins or versions are detected. Detection fails when a plugin is "
+                                "installed but disabled, or the manager can't read the game version, and then the user can't "
+                                "choose these options at all. Show the page and pre-select with \"Recommended\" patterns instead.");
+                    }
+                    for (std::size_t g = 0; g < steps[s]["groups"].size(); ++g)
+                        for (std::size_t o = 0; o < steps[s]["groups"][g]["options"].size(); ++o)
+                        {
+                            const json &type = steps[s]["groups"][g]["options"][o].contains("type") ? steps[s]["groups"][g]["options"][o]["type"]
+                                                                                                     : json("Optional");
+                            if (!type.is_object()) continue;
+                            const std::string oat = at + "/groups/" + std::to_string(g) + "/options/" + std::to_string(o) + "/type";
+                            std::vector<std::string> seen;
+                            for (std::size_t i = 0; i < type["patterns"].size(); ++i)
+                            {
+                                const json &pat = type["patterns"][i];
+                                const std::string pat_at = oat + "/patterns/" + std::to_string(i);
+                                if (auto r = Never(pat["when"]))
+                                    Add(Severity::Warning, "FOMOD102", pat_at + "/when", OptionLabel(s, g, o),
+                                        "This type rule can never hold (" + *r + "), so it never makes the option " +
+                                            pat["type"].get<std::string>() + ".");
+                                const std::string text = pat["when"].dump();
+                                if (std::find(seen.begin(), seen.end(), text) != seen.end())
+                                    Add(Severity::Warning, "FOMOD119", pat_at, OptionLabel(s, g, o),
+                                        "This type rule has the same condition as an earlier one, which always matches first, so it never applies.");
+                                seen.push_back(text);
+                                if (pat["type"] == type["default"])
+                                    Add(Severity::Info, "FOMOD119", pat_at, OptionLabel(s, g, o),
+                                        "This type rule gives the same type as the default (" + pat["type"].get<std::string>() + "), so it changes nothing.");
+                            }
+                        }
+                }
+                if (m_p.contains("conditionalFiles"))
+                    for (std::size_t c = 0; c < m_p["conditionalFiles"].size(); ++c)
+                        if (auto r = Never(m_p["conditionalFiles"][c]["when"]))
+                        {
+                            std::vector<std::string> dests;
+                            for (const Unit &u : m_units)
+                                if (u.where == "/conditionalFiles/" + std::to_string(c))
+                                    for (const Mapping &m : u.maps) dests.push_back(m.dest);
+                            Add(Severity::Warning, "FOMOD102", "/conditionalFiles/" + std::to_string(c) + "/when",
+                                "conditional files #" + std::to_string(c + 1),
+                                "These files never install: their condition can never hold (" + *r + ")" + (dests.empty() ? std::string(".") : ": " + List(dests, 4) + "."));
+                        }
+                // conditions on plugins this mod installs itself
+                std::map<std::string, std::string> ownPlugins;
+                for (const Unit &u : m_units)
+                    for (const Mapping &m : u.maps)
+                        if (kPluginExts.count(Ext(m.dest)) && DirOf(m.destKey).empty()) ownPlugins[m.destKey] = FileName(m.dest);
+                std::function<void(const json &, const std::string &, const std::string &)> own = [&](const json &c, const std::string &at,
+                                                                                                    const std::string &ctx) {
+                    if (c.contains("plugin") && ownPlugins.count(Lower(c["plugin"].get<std::string>())))
+                        Add(Severity::Warning, "FOMOD120", at, ctx,
+                            "Tests " + Quote(c["plugin"].get<std::string>()) +
+                                ", which this mod installs itself: during a first install it isn't there yet, so the test fails.");
+                    for (const char *k : {"all", "any"})
+                        if (c.contains(k))
+                            for (std::size_t i = 0; i < c[k].size(); ++i) own(c[k][i], at + "/" + k + "/" + std::to_string(i), ctx);
+                };
+                if (m_p["module"].contains("dependencies")) own(m_p["module"]["dependencies"], "/module/dependencies", "the mod's requirements");
+                for (std::size_t s = 0; s < steps.size(); ++s)
+                {
+                    if (steps[s].contains("visible")) own(steps[s]["visible"], "/steps/" + std::to_string(s) + "/visible", StepLabel(s));
+                    for (std::size_t g = 0; g < steps[s]["groups"].size(); ++g)
+                        for (std::size_t o = 0; o < steps[s]["groups"][g]["options"].size(); ++o)
+                        {
+                            const json &opt = steps[s]["groups"][g]["options"][o];
+                            if (opt.contains("type") && opt["type"].is_object())
+                                for (std::size_t i = 0; i < opt["type"]["patterns"].size(); ++i)
+                                    own(opt["type"]["patterns"][i]["when"],
+                                        "/steps/" + std::to_string(s) + "/groups/" + std::to_string(g) + "/options/" + std::to_string(o) +
+                                            "/type/patterns/" + std::to_string(i) + "/when",
+                                        OptionLabel(s, g, o));
+                        }
+                }
+            }
+
+            // A page or a rule that tests a flag only later pages set.
+            void CheckFlagOrder()
+            {
+                const json &steps = Steps();
+                const auto lateOnly = [&](const std::string &name, const std::string &value, int pos, bool samePageCounts) {
+                    const auto it = m_flagSets.find(name);
+                    if (it == m_flagSets.end() || value.empty()) return false;
+                    const auto v = it->second.find(value);
+                    if (v == it->second.end()) return false;
+                    for (int setter : v->second)
+                        if (setter < pos || (samePageCounts && setter == pos)) return false;
+                    return true;
+                };
+                for (std::size_t s = 0; s < steps.size(); ++s)
+                {
+                    const int pos = m_stepPos[s];
+                    if (steps[s].contains("visible"))
+                    {
+                        std::vector<std::pair<std::string, std::string>> flags;
+                        FlagsIn(steps[s]["visible"], flags);
+                        for (const auto &[name, value] : flags)
+                            if (lateOnly(name, value, pos, false))
+                                Add(Severity::Warning, "FOMOD104", "/steps/" + std::to_string(s) + "/visible", StepLabel(s),
+                                    "Its \"visible\" condition tests flag " + Quote(name) + " = " + Quote(value) +
+                                        ", which only this page or later pages set: when this page is reached the flag can't have that value yet.");
+                    }
+                    for (std::size_t g = 0; g < steps[s]["groups"].size(); ++g)
+                        for (std::size_t o = 0; o < steps[s]["groups"][g]["options"].size(); ++o)
+                        {
+                            const json &opt = steps[s]["groups"][g]["options"][o];
+                            if (!opt.contains("type") || !opt["type"].is_object()) continue;
+                            for (std::size_t i = 0; i < opt["type"]["patterns"].size(); ++i)
+                            {
+                                std::vector<std::pair<std::string, std::string>> flags;
+                                FlagsIn(opt["type"]["patterns"][i]["when"], flags);
+                                for (const auto &[name, value] : flags)
+                                    if (lateOnly(name, value, pos, true))
+                                        Add(Severity::Warning, "FOMOD104",
+                                            "/steps/" + std::to_string(s) + "/groups/" + std::to_string(g) + "/options/" + std::to_string(o) +
+                                                "/type/patterns/" + std::to_string(i) + "/when",
+                                            OptionLabel(s, g, o),
+                                            "A type rule tests flag " + Quote(name) + " = " + Quote(value) +
+                                                ", which only later pages set: when this option is shown the flag can't have that value yet.");
+                            }
+                        }
+                }
+            }
+
+            // ---- options and groups ------------------------------------------------------------------
+            static bool LooksLikeNone(const std::string &name)
+            {
+                const std::string n = Lower(name);
+                for (const char *w : {"none", "no ", "nothing", "skip", "vanilla", "default", "disable", "don't", "do not", "without"})
+                    if (StartsWith(n, w) || n == std::string(w)) return true;
+                return false;
+            }
+
+            bool NeverChosen(const json &type) const
+            {
+                if (type.is_string()) return type == "NotUsable";
+                if (type["default"] != "NotUsable") return false;
+                for (const json &pat : type["patterns"])
+                    if (pat["type"] != "NotUsable" && !Never(pat["when"])) return false;
+                return true;
+            }
+
+            void CheckOptions()
+            {
+                std::set<std::string> testedFlags;
+                std::function<void(const json &)> collect = [&](const json &c) {
+                    if (c.contains("flag")) testedFlags.insert(c["flag"].get<std::string>());
+                    for (const char *k : {"all", "any"})
+                        if (c.contains(k))
+                            for (const json &x : c[k]) collect(x);
+                };
+                if (m_p["module"].contains("dependencies")) collect(m_p["module"]["dependencies"]);
+                for (const json &s : Steps())
+                {
+                    if (s.contains("visible")) collect(s["visible"]);
+                    for (const json &g : s["groups"])
+                        for (const json &o : g["options"])
+                            if (o.contains("type") && o["type"].is_object())
+                                for (const json &pat : o["type"]["patterns"]) collect(pat["when"]);
+                }
+                if (m_p.contains("conditionalFiles"))
+                    for (const json &c : m_p["conditionalFiles"]) collect(c["when"]);
+
+                for (const Unit &u : m_units)
+                {
+                    if (u.kind != Unit::Kind::Option) continue;
+                    const json &o = Steps()[u.step]["groups"][u.group]["options"][u.option];
+                    const json type = o.contains("type") ? o["type"] : json("Optional");
+                    const bool hasFiles = o.contains("files") && !o["files"].empty();
+                    bool usefulFlag = false, anyFlag = false;
+                    if (o.contains("flags"))
+                        for (const json &f : o["flags"])
+                        {
+                            anyFlag = true;
+                            usefulFlag = usefulFlag || testedFlags.count(f["name"].get<std::string>());
+                        }
+                    if (!hasFiles && !usefulFlag)
+                    {
+                        const bool radio = u.groupType == "SelectExactlyOne" || u.groupType == "SelectAtMostOne";
+                        const std::string why = anyFlag ? "It installs no files and its flags are never tested" : "It installs no files and sets no flags";
+                        if (radio && LooksLikeNone(o["name"].get<std::string>()))
+                            Add(Severity::Info, "FOMOD106", u.where, u.label, why + "; fine if it's the \"none of these\" choice.");
+                        else
+                            Add(Severity::Warning, "FOMOD106", u.where, u.label, why + ", so choosing it does nothing.");
+                    }
+                    else if (hasFiles && u.maps.empty())
+                        Add(Severity::Warning, "FOMOD106", u.where, u.label,
+                            "It installs nothing: none of its files or folders exist in the mod (see FOMOD020-FOMOD022).");
+                    bool blockedWhenDetected = false;
+                    if (type.is_object())
+                        for (const json &pat : type["patterns"])
+                            blockedWhenDetected = blockedWhenDetected || (pat["type"] == "NotUsable" && DetectionOnly(pat["when"]));
+                    if (NeverChosen(type))
+                        Add(Severity::Warning, "FOMOD107", u.where, u.label, "It is always NotUsable, so it can never be chosen and never installs.");
+                    else if (blockedWhenDetected && type["default"] != "NotUsable")
+                        Add(Severity::Warning, "FOMOD121", P(u.where, "type"), u.label,
+                            "A type rule makes it NotUsable when plugins or versions are detected. If detection is wrong (a disabled "
+                            "plugin, a misread game version) the user can't choose it. Use \"Optional\" in that rule: the option is "
+                            "then only deselected, and the user can still choose it.");
+                    else if (type.is_object() && type["default"] == "NotUsable")
+                    {
+                        bool detection = !type["patterns"].empty();
+                        for (const json &pat : type["patterns"]) detection = detection && DetectionOnly(pat["when"]);
+                        if (detection)
+                            Add(Severity::Warning, "FOMOD121", P(u.where, "type"), u.label,
+                                "It is blocked (NotUsable) unless plugins or versions are detected. Detection fails when a plugin "
+                                "is installed but disabled, or the manager can't read the game version, and then the user can't "
+                                "choose it. Use \"default\": \"Optional\" with a \"Recommended\" pattern: it's pre-selected when "
+                                "detected and still choosable when not.");
+                    }
+                }
+            }
+
+            void CheckGroups()
+            {
+                const json &steps = Steps();
+                for (std::size_t s = 0; s < steps.size(); ++s)
+                {
+                    bool choice = false;
+                    for (std::size_t g = 0; g < steps[s]["groups"].size(); ++g)
+                    {
+                        const json &group = steps[s]["groups"][g];
+                        const std::string type = group["type"].get<std::string>();
+                        const std::string at = "/steps/" + std::to_string(s) + "/groups/" + std::to_string(g);
+                        int recommended = 0, blockable = 0;
+                        bool allRequired = true;
+                        for (const json &o : group["options"])
+                        {
+                            const json t = o.contains("type") ? o["type"] : json("Optional");
+                            if (t == "Recommended") ++recommended;
+                            if (t != "Required") allRequired = false;
+                            if (t == "NotUsable" || (t.is_object() && t["default"] == "NotUsable")) ++blockable;
+                        }
+                        if (type != "SelectAll" && !allRequired) choice = true;
+                        if ((type == "SelectExactlyOne" || type == "SelectAtMostOne") && recommended > 1)
+                            Add(Severity::Warning, "FOMOD117", at, GroupLabel(s, g),
+                                std::to_string(recommended) + " options are Recommended, but only one can be chosen in a " + type +
+                                    " group: the installer pre-selects the first.");
+                        if ((type == "SelectExactlyOne" || type == "SelectAtLeastOne") && blockable == static_cast<int>(group["options"].size()))
+                            Add(Severity::Warning, "FOMOD117", at, GroupLabel(s, g),
+                                "Every option can be NotUsable, but a " + type +
+                                    " group needs one chosen: when nothing is detected the user can't continue.");
+                        if (type == "SelectExactlyOne" && group["options"].size() == 1)
+                            Add(Severity::Info, "FOMOD118", at, GroupLabel(s, g), "A SelectExactlyOne group with a single option offers no choice.");
+                    }
+                    if (!choice)
+                        Add(Severity::Info, "FOMOD118", "/steps/" + std::to_string(s), StepLabel(s),
+                            "The page offers no choice (every option is fixed); its files could go in \"requiredFiles\" instead.");
+                }
+            }
+
+            // ---- files written twice --------------------------------------------------------------------
+            bool Together(const Unit &a, const Unit &b) const
+            {
+                if (&a == &b) return true;
+                if (a.kind == Unit::Kind::Option && b.kind == Unit::Kind::Option && a.step == b.step && a.group == b.group &&
+                    (a.groupType == "SelectExactlyOne" || a.groupType == "SelectAtMostOne"))
+                    return false;
+                return true;
+            }
+
+            void CheckConflicts()
+            {
+                std::map<std::string, std::vector<std::pair<std::size_t, std::size_t>>> byDest; // destKey -> (unit, mapping)
+                for (std::size_t u = 0; u < m_units.size(); ++u)
+                    for (std::size_t m = 0; m < m_units[u].maps.size(); ++m) byDest[m_units[u].maps[m].destKey].emplace_back(u, m);
+                struct Pair
+                {
+                    std::vector<std::string> sameTarget, duplicates;
+                };
+                std::map<std::pair<std::size_t, std::size_t>, Pair> pairs;
+                for (const auto &[dest, writers] : byDest)
+                    for (std::size_t i = 0; i < writers.size(); ++i)
+                        for (std::size_t j = i + 1; j < writers.size(); ++j)
+                        {
+                            const auto [ua, ma] = writers[i];
+                            const auto [ub, mb] = writers[j];
+                            if (!Together(m_units[ua], m_units[ub])) continue;
+                            const Mapping &a = m_units[ua].maps[ma], &b = m_units[ub].maps[mb];
+                            Pair &p = pairs[{ua, ub}];
+                            if (Lower(a.source) == Lower(b.source))
+                                p.duplicates.push_back(a.dest);
+                            else if (a.priority == b.priority)
+                                p.sameTarget.push_back(a.dest);
+                        }
+                for (const auto &[key, p] : pairs)
+                {
+                    const Unit &a = m_units[key.first], &b = m_units[key.second];
+                    const std::string who = key.first == key.second ? Cap(a.label) + " installs" : Cap(a.label) + " and " + b.label + " both install";
+                    if (!p.sameTarget.empty())
+                        Add(Severity::Warning, "FOMOD105", b.where, "",
+                            who + " " + std::to_string(p.sameTarget.size()) + " file(s) to the same place with the same priority (" +
+                                List(p.sameTarget, 3) +
+                                "): which one ends up installed depends only on how their source paths sort. If one is meant to "
+                                "replace the other, give it a higher \"priority\"; if they're alternatives, put them in one "
+                                "SelectExactlyOne group.");
+                    if (!p.duplicates.empty())
+                        Add(Severity::Info, "FOMOD124", b.where, "",
+                            who + " the same " + std::to_string(p.duplicates.size()) + " file(s) to the same place (" + List(p.duplicates, 3) + ").");
+                }
+            }
+
+            // ---- where files go --------------------------------------------------------------------------
+            // The folder a file of this type belongs in, or "" when it's in the right place.
+            static std::string RightFolder(const std::string &destKey)
+            {
+                const std::string ext = Ext(destKey), dir = DirOf(destKey);
+                const auto under = [&](std::initializer_list<const char *> roots) {
+                    for (const char *r : roots)
+                        if (StartsWith(destKey, std::string(r) + "/")) return true;
+                    return false;
+                };
+                if (kPluginExts.count(ext) || kArchiveExts.count(ext))
+                    return dir.empty() ? "" : "the Data folder itself (plugins and archives load only from there)";
+                if (ext == "dds") return under({"textures", "interface"}) ? "" : "textures/";
+                if (ext == "nif" || ext == "kf" || ext == "hkx" || ext == "tri") return under({"meshes"}) ? "" : "meshes/";
+                if (ext == "fuz" || ext == "lip") return under({"sound"}) ? "" : "sound/voice/<plugin>/<voice type>/";
+                if (ext == "wav" || ext == "xwm") return under({"sound", "music"}) ? "" : "sound/ (or music/)";
+                if (ext == "pex") return under({"scripts"}) ? "" : "scripts/";
+                if (ext == "psc") return under({"source/scripts", "scripts/source"}) ? "" : "source/scripts/";
+                if (ext == "dll") return under({"skse/plugins", "f4se/plugins", "nvse/plugins", "fose/plugins", "obse/plugins"}) ? "" : "SKSE/Plugins/";
+                if (ext == "swf") return under({"interface"}) ? "" : "interface/";
+                if (ext == "seq") return under({"seq"}) ? "" : "seq/";
+                if (ext == "strings" || ext == "dlstrings" || ext == "ilstrings") return under({"strings"}) ? "" : "strings/";
+                return "";
+            }
+
+            void CheckPaths()
+            {
+                static const std::set<std::string> kReserved{"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
+                                                             "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
+                std::map<std::string, std::vector<std::string>> wrong; // unit where -> messages
+                std::set<std::string> reportedItems;
+                // lower dir -> spelling -> (count, first unit)
+                std::map<std::string, std::map<std::string, std::pair<int, const Unit *>>> spellings;
+                for (const Unit &u : m_units)
+                {
+                    std::map<std::string, std::vector<std::string>> misplaced; // right folder -> files
+                    std::vector<std::string> empty, dataPrefix, legacy;
+                    std::string misplacedWhere;
+                    for (const Mapping &m : u.maps)
+                    {
+                        // characters and names Windows can't store
+                        if (!reportedItems.count(m.item))
+                        {
+                            std::string problem;
+                            std::string seg;
+                            const std::string d = m.dest + "/";
+                            for (char c : d)
+                            {
+                                if (c != '/')
+                                {
+                                    seg += c;
+                                    if (std::string("<>:\"|?*").find(c) != std::string::npos || static_cast<unsigned char>(c) < 0x20)
+                                        problem = "has a character Windows doesn't allow in file names (" + std::string(1, c) + ")";
+                                    continue;
+                                }
+                                if (!seg.empty() && (seg.back() == ' ' || seg.back() == '.') && seg != "." && seg != "..")
+                                    problem = "has a name ending in a space or a dot (" + Quote(seg) + "), which Windows drops";
+                                const std::string base = Lower(seg.substr(0, seg.find('.')));
+                                if (kReserved.count(base)) problem = "uses " + Quote(seg) + ", a name Windows reserves";
+                                seg.clear();
+                            }
+                            if (!problem.empty())
+                            {
+                                reportedItems.insert(m.item);
+                                Add(Severity::Error, "FOMOD110", m.item, u.label, "It installs to " + Quote(m.dest) + ", which " + problem + ".");
+                            }
+                            else if (m.dest.size() > 200)
+                            {
+                                reportedItems.insert(m.item);
+                                Add(Severity::Warning, "FOMOD111", m.item, u.label,
+                                    "It installs to a path of " + std::to_string(m.dest.size()) + " characters (" + Quote(m.dest.substr(0, 60) + "...") +
+                                        "): with the game's own folder in front it can pass Windows' 260-character limit.");
+                            }
+                        }
+                        if (StartsWith(m.destKey, "data/"))
+                            dataPrefix.push_back(m.dest);
+                        else if (const std::string right = RightFolder(m.destKey); !right.empty())
+                        {
+                            misplaced[right].push_back(m.dest);
+                            if (misplacedWhere.empty()) misplacedWhere = m.item;
+                        }
+                        else if (Ext(m.destKey) == "psc" && StartsWith(m.destKey, "scripts/source/"))
+                            legacy.push_back(m.dest);
+                        if (StartsWith(m.destKey, "sound/voice/"))
+                        {
+                            const std::string rest = m.destKey.substr(12);
+                            const std::string pluginDir = rest.substr(0, rest.find('/'));
+                            if (!kPluginExts.count(Ext(pluginDir)) || rest.find('/') == std::string::npos)
+                            {
+                                misplaced["sound/voice/<plugin file name>/<voice type>/"].push_back(m.dest);
+                                if (misplacedWhere.empty()) misplacedWhere = m.item;
+                            }
+                        }
+                        const auto it = m_byKey.find(Lower(Slashes(m.source)));
+                        if (it != m_byKey.end() && m_files[it->second].size == 0) empty.push_back(m.source);
+                        // folder spellings
+                        std::string dir = DirOf(m.dest);
+                        while (!dir.empty())
+                        {
+                            auto &s = spellings[Lower(dir)][dir];
+                            if (!s.second) s.second = &u;
+                            ++s.first;
+                            dir = DirOf(dir);
+                        }
+                    }
+                    if (!dataPrefix.empty())
+                        Add(Severity::Warning, "FOMOD113", u.where, u.label,
+                            "It installs into a \"Data\" folder inside Data (" + List(dataPrefix, 3) +
+                                "): destinations are already relative to Data, so leave \"Data/\" out.");
+                    if (!misplaced.empty())
+                    {
+                        std::string text;
+                        for (const auto &[right, files] : misplaced)
+                            text += (text.empty() ? "" : "; ") + List(files, 3) + " (" + Files(files.size()) + ") belong in " + right;
+                        Add(Severity::Warning, "FOMOD112", misplacedWhere, u.label,
+                            "It installs files where the game won't look for them: " + text +
+                                ". Check the item's \"destination\": a folder's contents go into its destination.");
+                    }
+                    if (!legacy.empty())
+                        Add(Severity::Info, "FOMOD112", u.where, u.label,
+                            "It installs script sources to scripts/source/, the Oldrim place; Skyrim SE uses source/scripts/ (" + List(legacy, 3) + ").");
+                    if (!empty.empty())
+                        Add(Severity::Warning, "FOMOD114", u.where, u.label, "It installs empty files (0 bytes): " + List(empty, 5) + ".");
+                }
+                for (const auto &[key, set] : spellings)
+                {
+                    if (set.size() < 2) continue;
+                    // report the shortest differing folder only
+                    const std::string parent = DirOf(key);
+                    if (!parent.empty() && spellings[parent].size() > 1) continue;
+                    std::vector<std::string> v;
+                    const Unit *rarest = nullptr;
+                    int fewest = 0;
+                    for (const auto &[spelling, use] : set)
+                    {
+                        v.push_back(Quote(spelling) + " (" + use.second->label + ")");
+                        if (!rarest || use.first < fewest) rarest = use.second, fewest = use.first;
+                    }
+                    Add(Severity::Warning, "FOMOD116", rarest->where, "",
+                        "The same folder is written with different capitals: " + List(v) +
+                            ". Windows treats them as one, but on Linux and Steam Deck they become separate folders.");
+                }
+            }
+
+            // ---- BSAs and their plugins ------------------------------------------------------------------
+            void CheckBsas()
+            {
+                std::map<std::string, std::vector<std::size_t>> plugins; // base name -> units installing it
+                for (std::size_t u = 0; u < m_units.size(); ++u)
+                    for (const Mapping &m : m_units[u].maps)
+                        if (kPluginExts.count(Ext(m.destKey)) && DirOf(m.destKey).empty())
+                        {
+                            const std::string name = FileName(m.destKey);
+                            plugins[name.substr(0, name.size() - 4)].push_back(u); // lower case
+                        }
+                for (std::size_t u = 0; u < m_units.size(); ++u)
+                    for (const Mapping &m : m_units[u].maps)
+                    {
+                        const std::string ext = Ext(m.destKey);
+                        if (!kArchiveExts.count(ext) || !DirOf(m.destKey).empty()) continue;
+                        std::string base = FileName(m.dest);
+                        base = base.substr(0, base.size() - 4);
+                        std::vector<std::string> owners{base};
+                        const auto dash = base.rfind(" - ");
+                        if (dash != std::string::npos) owners.push_back(base.substr(0, dash));
+                        bool installed = false, together = false;
+                        for (const auto &owner : owners)
+                        {
+                            const auto it = plugins.find(Lower(owner));
+                            if (it == plugins.end()) continue;
+                            installed = true;
+                            for (std::size_t pu : it->second)
+                                together = together || pu == u || m_units[pu].kind == Unit::Kind::Required;
+                        }
+                        const std::string expected = owners.back() + ".esp/.esm/.esl";
+                        if (!installed)
+                            Add(Severity::Warning, "FOMOD115", m.item, m_units[u].label,
+                                "It installs " + Quote(FileName(m.dest)) + ", but no plugin named " + Quote(expected) +
+                                    ": the game loads an archive only with a plugin of the same name (\"" + owners.back() +
+                                    " - Textures\" counts too).");
+                        else if (!together)
+                            Add(Severity::Warning, "FOMOD115", m.item, m_units[u].label,
+                                "It installs " + Quote(FileName(m.dest)) + ", but its plugin " + Quote(expected) +
+                                    " is installed by a different option: make sure they're always installed together.");
+                    }
+            }
+
+            // ---- files nothing installs ------------------------------------------------------------------
+            std::set<std::string> ReferencedImages() const
+            {
+                std::set<std::string> out;
+                if (m_p["module"].contains("image") && m_p["module"]["image"].contains("path"))
+                    out.insert(Key(m_p["module"]["image"]["path"].get<std::string>()));
+                for (const json &s : Steps())
+                    for (const json &g : s["groups"])
+                        for (const json &o : g["options"])
+                            if (o.contains("image")) out.insert(Key(o["image"].get<std::string>()));
+                return out;
+            }
+
+            static bool Junk(const std::string &key)
+            {
+                const std::string name = FileName(key);
+                if (name == "thumbs.db" || name == "desktop.ini" || name == ".ds_store" || StartsWith(name, "._")) return true;
+                for (const char *e : {"bak", "tmp", "orig", "old"})
+                    if (Ext(key) == e) return true;
+                for (const char *d : {".git/", ".svn/", "__macosx/"})
+                    if (StartsWith(key, d) || key.find(std::string("/") + d) != std::string::npos) return true;
+                return false;
+            }
+
+            void CheckOrphans()
+            {
+                std::set<std::string> used = ReferencedImages();
+                for (const Unit &u : m_units)
+                    for (const Mapping &m : u.maps) used.insert(Key(m.source));
+                std::vector<std::string> orphans;
+                std::vector<std::string> junkInstalled, junkPacked;
+                for (const ModFile &f : m_files)
+                {
+                    const std::string key = Key(f.path);
+                    if (Junk(key)) (used.count(key) ? junkInstalled : junkPacked).push_back(f.path);
+                    if (used.count(key) || StartsWith(key, "fomod/") || Junk(key)) continue;
+                    orphans.push_back(Slashes(f.path));
+                }
+                if (!junkInstalled.empty())
+                    Add(Severity::Warning, "FOMOD122", "", "", "The mod installs system or backup files: " + List(junkInstalled, 5) + ".");
+                if (!junkPacked.empty())
+                    Add(Severity::Info, "FOMOD122", "", "", "The mod holds system or backup files (not installed): " + List(junkPacked, 5) + ".");
+                if (orphans.empty()) return;
+                // folders whose files are all unused are reported as one entry
+                std::map<std::string, std::pair<int, int>> dirs; // dir -> (files, orphans)
+                for (const ModFile &f : m_files)
+                {
+                    std::string d = DirOf(Slashes(f.path));
+                    while (!d.empty())
+                    {
+                        ++dirs[Lower(d)].first;
+                        d = DirOf(d);
+                    }
+                }
+                for (const std::string &o : orphans)
+                {
+                    std::string d = DirOf(o);
+                    while (!d.empty())
+                    {
+                        ++dirs[Lower(d)].second;
+                        d = DirOf(d);
+                    }
+                }
+                // one entry per unused file, or per highest folder whose files are all unused
+                std::map<std::string, std::pair<std::string, bool>> entries; // key -> (shown as, holds game files)
+                for (const std::string &o : orphans)
+                {
+                    std::string top, d = DirOf(o);
+                    while (!d.empty())
+                    {
+                        const auto &c = dirs[Lower(d)];
+                        if (c.first == c.second) top = d;
+                        d = DirOf(d);
+                    }
+                    auto &e = entries[Lower(top.empty() ? o : top)];
+                    e.first = top.empty() ? o : top + "/ (" + Files(dirs[Lower(top)].first) + ")";
+                    e.second = e.second || kGameExts.count(Ext(o)) > 0;
+                }
+                std::vector<std::string> game, docs;
+                for (const auto &[key, e] : entries) (e.second ? game : docs).push_back(e.first);
+                if (!game.empty())
+                    Add(Severity::Warning, "FOMOD101", "", "",
+                        "No option or rule installs these game files: " + List(game, 8) + ". Add them to an option, or delete them from the mod.");
+                if (!docs.empty())
+                    Add(Severity::Info, "FOMOD101", "", "", "Not installed (fine for readmes and screenshots): " + List(docs, 8) + ".");
+            }
+
+            void CheckImages()
+            {
+                std::vector<std::pair<std::string, std::string>> images; // where, path
+                if (m_p["module"].contains("image") && m_p["module"]["image"].contains("path"))
+                    images.emplace_back("/module/image/path", m_p["module"]["image"]["path"].get<std::string>());
+                const json &steps = Steps();
+                for (std::size_t s = 0; s < steps.size(); ++s)
+                    for (std::size_t g = 0; g < steps[s]["groups"].size(); ++g)
+                        for (std::size_t o = 0; o < steps[s]["groups"][g]["options"].size(); ++o)
+                            if (steps[s]["groups"][g]["options"][o].contains("image"))
+                                images.emplace_back("/steps/" + std::to_string(s) + "/groups/" + std::to_string(g) + "/options/" +
+                                                        std::to_string(o) + "/image",
+                                                    steps[s]["groups"][g]["options"][o]["image"].get<std::string>());
+                for (const auto &[where, path] : images)
+                {
+                    if (path.empty()) continue;
+                    if (!kImageExts.count(Ext(path)))
+                        Add(Severity::Warning, "FOMOD123", where, "",
+                            Quote(path) + " isn't a PNG, JPEG, GIF or BMP image, which is all mod managers reliably show.");
+                    const auto it = m_byKey.find(Key(path));
+                    if (it != m_byKey.end() && m_files[it->second].size > 5u * 1024 * 1024)
+                        Add(Severity::Info, "FOMOD123", where, "",
+                            Quote(path) + " is " + std::to_string(m_files[it->second].size / (1024 * 1024)) + " MB; installer images rarely need more than 1 MB.");
+                }
+            }
+
+            void CheckInfo()
+            {
+                std::vector<std::string> missing;
+                for (const char *k : {"name", "author", "version"})
+                    if (!m_p.contains("info") || !m_p["info"].contains(k) || m_p["info"][k].get<std::string>().empty()) missing.push_back(k);
+                if (!missing.empty())
+                    Add(Severity::Info, "FOMOD127", "/info", "", "The info has no " + List(missing) + ": mod managers show these from info.xml.");
+            }
+
+            void CheckSortOrder()
+            {
+                const auto check = [&](const json &items, const std::string &order, const std::string &where, const std::string &ctx, const char *what) {
+                    if (order == "Explicit" || items.size() < 2) return;
+                    const auto idx = DisplayOrder(items, order);
+                    bool same = true;
+                    std::vector<std::string> names;
+                    for (std::size_t i = 0; i < idx.size(); ++i)
+                    {
+                        same = same && idx[i] == i;
+                        names.push_back(Quote(items[idx[i]]["name"].get<std::string>()));
+                    }
+                    if (!same)
+                        Add(Severity::Info, "FOMOD126", where, ctx,
+                            "The " + std::string(what) + " are sorted by name (" + order + "), so they show as " + List(names, 8) +
+                                ", not in the order written. Use \"Explicit\" to keep the written order.");
+                };
+                const json &steps = Steps();
+                check(steps, OrderOf(m_p, "stepOrder"), "/stepOrder", "", "pages");
+                for (std::size_t s = 0; s < steps.size(); ++s)
+                {
+                    check(steps[s]["groups"], OrderOf(steps[s], "groupOrder"), "/steps/" + std::to_string(s) + "/groupOrder", StepLabel(s), "groups");
+                    for (std::size_t g = 0; g < steps[s]["groups"].size(); ++g)
+                        check(steps[s]["groups"][g]["options"], OrderOf(steps[s]["groups"][g], "optionOrder"),
+                              "/steps/" + std::to_string(s) + "/groups/" + std::to_string(g) + "/optionOrder", GroupLabel(s, g), "options");
+                }
+            }
+        };
+    }
+
+    std::vector<Finding> Analyze(const project::json &project, const std::vector<ModFile> &files)
+    {
+        return Analyzer(project, files).Run();
+    }
+}
