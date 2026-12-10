@@ -1,6 +1,7 @@
 # Checks project files (fomod.json) against tests/reference/projects.txt:
 #
-#   1. `fomod-tool build <dir> --dry-run` on every folder in tests/projects (nothing is written):
+#   1. `fomod-tool build <dir> --dry-run --all` and `fomod-tool check <dir>` on every folder in
+#      tests/projects (nothing is written):
 #      tests/projects/example must build without errors or warnings, and the reports of all of
 #      them (project errors included) must match the reference.
 #   2. The example in `fomod-tool help` must be tests/projects/example/fomod/fomod.json, so the
@@ -26,9 +27,13 @@ Push-Location $root
 try {
     foreach ($dir in Get-ChildItem tests/projects -Directory | Sort-Object { $_.Name } -Culture ([cultureinfo]::InvariantCulture)) {
         $lines.Add("## $($dir.Name)")
-        $output = & $Tool build "tests/projects/$($dir.Name)" --dry-run --strict 2>&1
+        $output = & $Tool build "tests/projects/$($dir.Name)" --dry-run --strict --all 2>&1
         $code = $LASTEXITCODE
         $lines.Add("exit $code")
+        foreach ($l in $output) { $lines.Add(([string]$l).Replace('\', '/')) }
+        $lines.Add("## $($dir.Name) (check)")
+        $output = & $Tool check "tests/projects/$($dir.Name)" 2>&1
+        $lines.Add("exit $LASTEXITCODE")
         foreach ($l in $output) { $lines.Add(([string]$l).Replace('\', '/')) }
         if ($dir.Name -eq 'example' -and $code -ne 0) {
             Write-Host "FAIL tests/projects/example doesn't build cleanly (exit $code)"

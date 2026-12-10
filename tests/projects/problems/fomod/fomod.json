@@ -1,0 +1,295 @@
+{
+  "format": 1,
+  "info": {
+    "name": "Problems"
+  },
+  "module": {
+    "name": "Problems",
+    "dependencies": {
+      "all": [
+        {
+          "plugin": "Needed.esp",
+          "state": "Active"
+        },
+        {
+          "plugin": "Needed.esp",
+          "state": "Missing"
+        }
+      ]
+    }
+  },
+  "requiredFiles": [
+    {
+      "folder": "Core",
+      "destination": ""
+    }
+  ],
+  "stepOrder": "Ascending",
+  "steps": [
+    {
+      "name": "Textures",
+      "groups": [
+        {
+          "name": "Resolution",
+          "type": "SelectExactlyOne",
+          "options": [
+            {
+              "name": "2K",
+              "type": "Recommended",
+              "image": "fomod/images/pic.dds",
+              "files": [
+                {
+                  "folder": "Textures 2K",
+                  "destination": ""
+                }
+              ]
+            },
+            {
+              "name": "4K",
+              "type": "Recommended",
+              "files": [
+                {
+                  "folder": "Textures 4K",
+                  "destination": ""
+                }
+              ]
+            },
+            {
+              "name": "None",
+              "description": "Keep the current textures."
+            },
+            {
+              "name": "Empty choice",
+              "description": "Forgot the files."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hidden",
+      "visible": {
+        "flag": "mode",
+        "value": "On"
+      },
+      "groups": [
+        {
+          "name": "Hidden options",
+          "type": "SelectAny",
+          "options": [
+            {
+              "name": "Unreachable",
+              "files": [
+                {
+                  "file": "Patch/Problems - Patch.esp",
+                  "destination": "Problems - Patch.esp"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Patches",
+      "visible": {
+        "plugin": "Base.esp",
+        "state": "Active"
+      },
+      "groups": [
+        {
+          "name": "Patches",
+          "type": "SelectAny",
+          "options": [
+            {
+              "name": "Base patch",
+              "type": {
+                "default": "NotUsable",
+                "patterns": [
+                  {
+                    "when": {
+                      "plugin": "Base.esp",
+                      "state": "Active"
+                    },
+                    "type": "Recommended"
+                  },
+                  {
+                    "when": {
+                      "plugin": "Base.esp",
+                      "state": "Active"
+                    },
+                    "type": "Optional"
+                  }
+                ]
+              },
+              "files": [
+                {
+                  "file": "Patch/Problems - Patch.esp",
+                  "destination": "Problems - Patch.esp"
+                }
+              ]
+            },
+            {
+              "name": "Never",
+              "type": "NotUsable",
+              "files": [
+                {
+                  "folder": "Loose",
+                  "destination": "meshes"
+                }
+              ]
+            },
+            {
+              "name": "Self test",
+              "type": {
+                "default": "Optional",
+                "patterns": [
+                  {
+                    "when": {
+                      "plugin": "Problems.esp",
+                      "state": "Active"
+                    },
+                    "type": "Recommended"
+                  }
+                ]
+              },
+              "flags": [
+                {
+                  "name": "mode",
+                  "value": "on"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Extras",
+      "groups": [
+        {
+          "name": "Extras",
+          "type": "SelectAny",
+          "options": [
+            {
+              "name": "Overlap A",
+              "files": [
+                {
+                  "folder": "Overlap/A",
+                  "destination": ""
+                }
+              ]
+            },
+            {
+              "name": "Overlap B",
+              "files": [
+                {
+                  "folder": "Overlap/B",
+                  "destination": ""
+                }
+              ]
+            },
+            {
+              "name": "Too early",
+              "type": {
+                "default": "Optional",
+                "patterns": [
+                  {
+                    "when": {
+                      "flag": "late",
+                      "value": "yes"
+                    },
+                    "type": "Recommended"
+                  }
+                ]
+              },
+              "files": [
+                {
+                  "file": "Loose/c.nif",
+                  "destination": "data/meshes/c.nif"
+                },
+                {
+                  "file": "Loose/b.dds",
+                  "destination": "textures/bad|name.dds"
+                }
+              ]
+            },
+            {
+              "name": "Capitals",
+              "files": [
+                {
+                  "folder": "Case/Textures",
+                  "destination": "Textures"
+                },
+                {
+                  "folder": "Case2/textures",
+                  "destination": "textures"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Afterwards",
+      "groups": [
+        {
+          "name": "Late",
+          "type": "SelectAny",
+          "options": [
+            {
+              "name": "Sets late",
+              "flags": [
+                {
+                  "name": "late",
+                  "value": "yes"
+                }
+              ],
+              "files": [
+                {
+                  "file": "Loose/b.dds",
+                  "destination": "meshes/b.dds"
+                }
+              ]
+            },
+            {
+              "name": "Asks too soon",
+              "type": {
+                "default": "Optional",
+                "patterns": [
+                  {
+                    "when": {
+                      "flag": "mode",
+                      "value": "on"
+                    },
+                    "type": "Recommended"
+                  }
+                ]
+              },
+              "files": [
+                {
+                  "file": "Loose/c.nif",
+                  "destination": "meshes/c.nif"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "conditionalFiles": [
+    {
+      "when": {
+        "any": []
+      },
+      "files": [
+        {
+          "file": "Loose/b.dds",
+          "destination": "textures/b.dds"
+        }
+      ]
+    }
+  ]
+}

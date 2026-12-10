@@ -19,6 +19,7 @@ namespace fomod::tools
         ustr name;
         bool isDirectory = false;
         std::vector<std::uint8_t> data;
+        std::uint64_t size = 0; // the file's size, also when its contents weren't read
     };
 
     class ModArchive

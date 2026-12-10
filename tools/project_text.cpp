@@ -7,12 +7,13 @@ namespace fomod::project
     const char *HelpText()
     {
         static const std::string text = std::string(
-R"(fomod-tool: create, edit, check and format FOMOD installers: the XmlScript installers
+R"HELP(fomod-tool: create, edit, check and format FOMOD installers: the XmlScript installers
 (fomod/ModuleConfig.xml) that Vortex, Mod Organizer 2 and other mod managers run.
 
 This help is the complete reference. It is written so that an AI agent can create or edit a
-FOMOD from it alone. You edit a JSON project file (fomod.json); fomod-tool turns it into
-fomod/ModuleConfig.xml and fomod/info.xml and checks the result the way the installer reads it.
+FOMOD from it alone. You edit a JSON project file (fomod.json, described under PROJECT FILE
+below: read that section before writing one); fomod-tool turns it into fomod/ModuleConfig.xml
+and fomod/info.xml and checks the result the way the installer reads it.
 
 COMMANDS
 
@@ -29,20 +30,35 @@ COMMANDS
       or to stdout when the project is written to a file. XML comments are not kept.
 
   fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json]
-                   [--strict] [--no-lint] [--stop-patterns <file>]
+                   [--all] [--strict] [--no-lint] [--stop-patterns <file>]
       Checks fomod.json, writes <mod>/fomod/ModuleConfig.xml (XmlScript 5.0, UTF-8) and, when
-      the project has "info", <mod>/fomod/info.xml, then validates the mod folder with the new
-      files exactly like `validate`. Given a folder, the project is <folder>/fomod/fomod.json.
-      Given a file, the mod folder is --mod, else the folder holding the file's "fomod"
-      folder, else the file's folder.
-      Nothing is written if fomod.json has errors. A ModuleConfig.xml or info.xml that
-      fomod-tool didn't write is only replaced with --force (export-json it first so nothing
-      is lost).
-      --dry-run checks and validates without writing. --json prints one JSON object:
-      {"written": bool, "files": [...], "projectErrors": [{"where", "message"}], "validation": <validate --json report or null>}.
+      the project has "info", <mod>/fomod/info.xml, then runs `check` on the result. Given a
+      folder, the project is <folder>/fomod/fomod.json. Given a file, the mod folder is
+      --mod, else the folder holding the file's "fomod" folder, else the file's folder.
+      Nothing is written if fomod.json has errors. Files fomod-tool wrote are replaced freely;
+      a ModuleConfig.xml or info.xml it didn't write is only replaced with --force
+      (export-json it first so nothing is lost).
+      --dry-run checks without writing. --json prints one JSON object:
+      {"written": bool, "files": [...], "projectErrors": [{"where", "message"}], "check": <check --json report or null>}.
+
+  fomod-tool check <mod folder|archive|fomod.json> [--json] [--all] [--strict] [--no-lint]
+                   [--stop-patterns <file>]
+      Everything `validate` checks, plus what the installer will actually do with the mod's
+      files: files it never installs, conditions that can never hold (and what that blocks),
+      files that overwrite each other by accident, options that do nothing or can't be chosen,
+      files going to folders the game doesn't read, empty files, BSAs without their plugin,
+      and more (codes FOMOD1xx below). For a mod folder with fomod/fomod.json it checks the
+      project (and what build would write from it) and says when ModuleConfig.xml is out of
+      date. Findings point at the JSON pointer of the problem ("/steps/1/groups/0/options/2").
+      Run it as the last step of every change, and whenever asked to review a FOMOD.
+      --json gives {"valid", "errors", "warnings", "notes", "hiddenNotes", "findings": [{"severity",
+      "code", "message", "where", "context", "file", "line"}]}.
+
+  build and check show errors and warnings only; notes (harmless, informational) are counted
+  but hidden unless --all is given. You don't need --all.
 
   fomod-tool validate <archive|mod folder> [--json] [--stop-patterns <file>] [--no-lint] [--strict]
-      Checks a FOMOD the way an install sees it and lists every problem (codes below).
+      The XML-level checks only (FOMOD0xx and LINT codes), notes included. Prefer `check`.
 
   fomod-tool lint <file.xml|archive|folder> [--json] [--no-schema] [--strict]
       Encoding, well-formedness, schema and style checks on XML files.
@@ -66,7 +82,8 @@ WORKFLOW
        ("10 Textures 2K/textures/...").
     2. fomod-tool new <mod folder>
     3. Edit <mod folder>/fomod/fomod.json (format below).
-    4. fomod-tool build <mod folder>. Fix every error and warning it reports; repeat.
+    4. fomod-tool build <mod folder>. Fix every error and warning it reports; repeat until
+       it reports none.
     5. Pack the folder's contents (zip or 7z) so that "fomod/" is at the archive's root.
        fomod/fomod.json may stay in the archive: installers never install it.
 
@@ -76,11 +93,13 @@ WORKFLOW
     3. fomod-tool build <mod folder> --force   (the first time only: the old ModuleConfig.xml
        wasn't written by fomod-tool). Fix what it reports; repeat.
 
+  Review an existing FOMOD (an archive or a folder): fomod-tool check <archive or folder>.
+
   Read the notes export-json prints: they say where the result differs from the original
   (XmlScript 1.0 to 4.0 converted to 5.0, parts the installer couldn't read).
 
-)") + std::string(
-R"(PROJECT FILE: fomod.json (format 1)
+)HELP") + std::string(
+R"HELP(PROJECT FILE: fomod.json (format 1)
 
   A JSON object (comments // and /* */ are allowed). Unknown keys are errors. Keys marked *
   are required. Every path is relative to the mod folder (the archive root) and may use / or \.
@@ -157,8 +176,47 @@ R"(PROJECT FILE: fomod.json (format 1)
           "Descending" = sorted by name. (The XML default is Ascending; build always writes
           the order.)
 
-)") + std::string(
-R"(CONDITIONS
+)HELP") + std::string(
+R"HELP(GOOD PRACTICE (check warns about the first three)
+
+  1. Deselect, don't block. When an option suits only some setups (a patch for another mod, a
+     DLL for one game version), make it "Optional" by default and "Recommended" when the setup
+     is detected. Don't make it "NotUsable", and don't hide its page with "visible": detection
+     fails when a plugin is installed but disabled or the manager can't read the game version,
+     and then the user can't choose the right option at all.
+  2. Plugins (.esp/.esm/.esl) and archives (.bsa/.ba2) go straight into Data (destination
+     ""), never into a subfolder. An archive loads only with a plugin of the same name
+     ("MyMod.bsa" and "MyMod - Textures.bsa" with "MyMod.esp"); install them together.
+  3. Every file in the mod should be installed by something, except readmes and images.
+  4. A folder item installs the folder's contents into its destination. When an option
+     folder is laid out like Data ("10 Textures 2K/textures/..."), use {"folder": "10 Textures
+     2K", "destination": ""}. When the folder holds only part of the path (a "Sound" folder),
+     the destination must name that part ("destination": "Sound").
+  5. Files that are always needed go in "requiredFiles", not on a page with one fixed option.
+  6. A single on/off choice is a "SelectAny" group with one option.
+  7. Images can be anywhere in the mod; "fomod/images/" is the custom. Use PNG or JPEG.
+
+RECIPES
+
+  Patch for another mod (pre-selected when that mod is active, choosable always):
+    {"name": "USSEP patch", "files": [{"file": "Patches/MyMod - USSEP.esp", "destination": "MyMod - USSEP.esp"}],
+     "type": {"default": "Optional", "patterns": [{"when": {"plugin": "Unofficial Skyrim Special Edition Patch.esp", "state": "Active"}, "type": "Recommended"}]}}
+
+  One of two builds by game version, for example SE (1.5.97) and AE (1.6.640+). There is no
+  "not" or "less than" condition: give both options the same test, with opposite types.
+  Group type "SelectExactlyOne":
+    {"name": "AE (1.6.640 and later)", "files": [{"folder": "AE", "destination": ""}],
+     "type": {"default": "Optional", "patterns": [{"when": {"gameVersion": "1.6.640"}, "type": "Recommended"}]}}
+    {"name": "SE (1.5.97)", "files": [{"folder": "SE", "destination": ""}],
+     "type": {"default": "Recommended", "patterns": [{"when": {"gameVersion": "1.6.640"}, "type": "Optional"}]}}
+
+  Choices that depend on earlier choices: set a flag on the earlier option
+  ("flags": [{"name": "body", "value": "CBBE"}]) and test it later ({"flag": "body", "value":
+  "CBBE"}) in a later page's "visible", an option's type pattern, or "conditionalFiles". A flag
+  is only set once its page has been passed, so test it on later pages only.
+
+)HELP") + std::string(
+R"HELP(CONDITIONS
 
   <condition> is one of:
     {"all": [<condition>, ...]}                    every one holds
@@ -180,10 +238,11 @@ R"(CONDITIONS
 
   Careful: in Vortex, a script extender version condition inside an option's "type" patterns
   makes the whole installer fail when that extender isn't installed. Keep extender tests out
-  of option types (use them in "visible" or "conditionalFiles").
+  of option types only: in "module.dependencies" (to require SKSE), "visible" and
+  "conditionalFiles" they're fine.
 
-)") + std::string(
-R"(CHECKS (build and validate)
+)HELP") + std::string(
+R"HELP(CHECKS (check, build and validate)
 
   Each problem is "<where>: <severity> <CODE>: <message>"; --json gives the same as JSON.
   FOMOD000 no installer script            FOMOD020 a file source isn't in the mod
@@ -202,14 +261,31 @@ R"(CHECKS (build and validate)
   FOMOD017 declared encoding disagrees
   LINT001-LINT006: style (line endings, trailing spaces, tabs mixed with spaces, no XML
   declaration, paths with spaces at either end, empty option descriptions).
+
+  What the installer does with the files (check and build):
+  FOMOD101 files nothing installs           FOMOD114 empty file installed
+  FOMOD102 condition can never hold, and    FOMOD115 archive without its plugin
+           what that blocks                 FOMOD116 one folder spelled with different capitals
+  FOMOD104 flag tested before it can be set FOMOD117 Recommended twice in a pick-one group, or
+  FOMOD105 two items write one file with             every option can be NotUsable
+           the same priority                FOMOD118 a page or group with no real choice
+  FOMOD106 option that does nothing         FOMOD119 type rule that never applies or changes nothing
+  FOMOD107 option that can never be chosen  FOMOD120 condition on a plugin this mod installs
+  FOMOD110 path Windows can't store         FOMOD121 option blocked or page hidden by detection
+  FOMOD111 path that may pass 260 chars     FOMOD122 system or backup files (Thumbs.db...)
+  FOMOD112 file in a folder the game        FOMOD123 image managers can't show
+           doesn't read                     FOMOD124 the same file installed twice
+  FOMOD113 "Data/" inside a destination     FOMOD125 ModuleConfig.xml out of date with fomod.json
+                                            FOMOD126 sorted order differs from the written order
+                                            FOMOD127 info without name, author or version
   Errors stop the mod installing correctly; fix warnings too unless they're intended; notes
   are information.
 
-  Project errors (build) name the JSON pointer of the problem, for example
+  Project errors (build, check) name the JSON pointer of the problem, for example
   "fomod.json: /steps/0/groups/1/type: must be one of SelectAtLeastOne, ...".
 
-)") + std::string(
-R"(EXAMPLE
+)HELP") + std::string(
+R"HELP(EXAMPLE
 
   Mod folder:
     00 Core/MyMod.esp
@@ -241,7 +317,7 @@ R"(EXAMPLE
   }
 
   Then: fomod-tool build "My Mod"   -> fomod/ModuleConfig.xml, fomod/info.xml, and the report.
-)");
+)HELP");
         return text.c_str();
     }
 
