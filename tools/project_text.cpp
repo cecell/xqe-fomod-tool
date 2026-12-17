@@ -22,6 +22,27 @@ COMMANDS
       --name), keeping what an existing fomod/info.xml says. Refuses if fomod.json exists, or
       if the mod already has a ModuleConfig.xml (use export-json for that), unless --force.
 
+  fomod-tool new <mod folder> --infer [--answer <question>=<numbers>]... [--answers <file>]
+                 [--data <folder>]... [--skqe <file>] [--masters <file>] [--ask] [--dry-run]
+                 [--json] [--all] [--name <text>] [--force]
+      The same, but works out the installer from the mod's files: what is always installed,
+      which folders are versions of one another, and which plugins are patches for which mods
+      (Recommended when all their masters are active, else Optional). Start here: it is
+      usually most of the work. It then lists the guesses worth confirming, as numbered
+      questions. Put those to the mod's author in plain words; don't answer for them unless the
+      files make it obvious. Then run it again with --force and every answer so far, e.g.
+      --answer "pages=1,3" --answer "always=none", or edit fomod.json instead.
+      --answers <file>: a JSON file {"<question>": [numbers], ...}.
+      --data <folder>: where the plugins the patches need are: the game's Data folder, or a mod
+      manager's folder of mods. The guesses about patches are clearly better with it.
+      Masters are read with skqe (Skyrim Query Engine), found next to fomod-tool, on PATH or at
+      --skqe. Without it, --masters <file> can say them: {"<plugin>": ["Skyrim.esm", ...], ...}.
+      With neither, patches are recognised by name only and can't be matched to their mods.
+      --dry-run prints the project instead of writing it. --json gives {"written", "file",
+      "notes", "questions": [{"id", "text", "choices", "many", "answer", "answered", "sure"}]},
+      plus "project" with --dry-run; numbers count from 1. --all lists the sure guesses too.
+      --ask puts the questions at a console, for people; agents can't use it.
+
   fomod-tool export-json <archive|mod folder|ModuleConfig.xml> [--write | --out <file>] [--force]
       Reads an existing FOMOD (any XmlScript version, 1.0 to 5.0) and prints the equivalent
       project to stdout. --write saves it as fomod.json next to the ModuleConfig.xml (for a
@@ -80,8 +101,10 @@ WORKFLOW
        folder. Typical layout: one folder per choice, e.g. "00 Core/", "10 Textures 2K/",
        "10 Textures 4K/", each holding files as they go into the game's Data folder
        ("10 Textures 2K/textures/...").
-    2. fomod-tool new <mod folder>
-    3. Edit <mod folder>/fomod/fomod.json (format below).
+    2. fomod-tool new <mod folder> --infer --data <the game's Data folder>
+       Confirm the guesses it lists with the mod's author and run it again with the answers.
+    3. Edit <mod folder>/fomod/fomod.json (format below): better names, descriptions, images,
+       and whatever the notes say it couldn't place.
     4. fomod-tool build <mod folder>. Fix every error and warning it reports; repeat until
        it reports none.
     5. Pack the folder's contents (zip or 7z) so that "fomod/" is at the archive's root.
@@ -188,6 +211,8 @@ R"HELP(GOOD PRACTICE (check warns about the first three)
   2. Plugins (.esp/.esm/.esl) and archives (.bsa/.ba2) go straight into Data (destination
      ""), never into a subfolder. An archive loads only with a plugin of the same name
      ("MyMod.bsa" and "MyMod - Textures.bsa" with "MyMod.esp"); install them together.
+     A patch crashes the game when one of its masters is missing: test all of them, except
+     those another tested plugin already needs itself.
   3. Every file in the mod should be installed by something, except readmes and images.
   4. A folder item installs the folder's contents into its destination. When an option
      folder is laid out like Data ("10 Textures 2K/textures/..."), use {"folder": "10 Textures
@@ -210,6 +235,25 @@ RECIPES
      "type": {"default": "Optional", "patterns": [{"when": {"gameVersion": "1.6.640"}, "type": "Recommended"}]}}
     {"name": "SE (1.5.97)", "files": [{"folder": "SE", "destination": ""}],
      "type": {"default": "Recommended", "patterns": [{"when": {"gameVersion": "1.6.640"}, "type": "Optional"}]}}
+
+  Patches for patches: "A + B" is needed only with both the A patch and the B patch. Don't make
+  it a choice. Give those two options a flag each and install it from "conditionalFiles":
+    {"when": {"all": [{"flag": "A patch", "value": "On"}, {"flag": "B patch", "value": "On"}]},
+     "files": [{"file": "MyMod - A + B patch.esp", "destination": "MyMod - A + B patch.esp"}]}
+
+  Patches for many mods of one family: a first page "Which of these do you use?" whose options
+  only set a flag (Recommended when that mod is active), then a page of patches for each, with
+  "visible": {"flag": "<mod>", "value": "On"}. The page depends on the user's choice, not on
+  detection, so nothing becomes unreachable.
+
+  A merged mod that replaces some of the patches: ask for it on an early page (flag "merged"),
+  and let the patches it replaces start deselected. The first rule that holds decides:
+    "type": {"default": "Optional", "patterns": [
+      {"when": {"flag": "merged", "value": "On"}, "type": "Optional"},
+      {"when": {"plugin": "A.esp", "state": "Active"}, "type": "Recommended"}]}
+
+  A mod that can't be detected (loose files only), or versions of a mod that share a plugin
+  name: ask, with an option that sets a flag, and test the flag instead of a plugin.
 
   Choices that depend on earlier choices: set a flag on the earlier option
   ("flags": [{"name": "body", "value": "CBBE"}]) and test it later ({"flag": "body", "value":
@@ -280,6 +324,7 @@ R"HELP(CHECKS (check, build and validate)
                                             FOMOD126 sorted order differs from the written order
   FOMOD128 a condition names a plugin that   FOMOD127 info without name, author or version
            can't exist ("Mod" for "Mod.esp") FOMOD129 a file's destination ends in a slash
+  FOMOD130 a folder item without a folder
   Errors stop the mod installing correctly; fix warnings too unless they're intended; notes
   are information.
 

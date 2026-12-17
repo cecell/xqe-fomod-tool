@@ -1,0 +1,2484 @@
+## loose-textures (guesses)
+{
+  "written": false,
+  "file": "tests/infer/loose-textures/mod/fomod/fomod.json",
+  "notes": [],
+  "questions": [],
+  "project": {
+    "format": 1,
+    "info": {
+      "name": "mod",
+      "author": "",
+      "version": "1.0",
+      "description": ""
+    },
+    "module": {
+      "name": "mod"
+    },
+    "requiredFiles": [
+      {
+        "folder": "armor",
+        "destination": "textures/armor"
+      },
+      {
+        "folder": "weapons",
+        "destination": "textures/weapons"
+      }
+    ],
+    "steps": []
+  }
+}
+## patch-hub (guesses)
+{
+  "written": false,
+  "file": "tests/infer/patch-hub/mod/fomod/fomod.json",
+  "notes": [],
+  "questions": [
+    {
+      "id": "pages",
+      "text": "Which of these mods get a page of their own? Their patches are shown only to users who say they have the mod.",
+      "choices": [
+        "Cosy Inn (Inn.esp, 8 patches)",
+        "Old Keep (Keep.esp, 6 patches)"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - Bards patch.esp",
+      "text": "Which mods is \"Bards\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Bards.esp",
+        "Inn.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - Big Towns patch.esp",
+      "text": "Which mods is \"Big Towns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Big Towns.esp",
+        "Inn.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - CC Swords patch.esp",
+      "text": "Which mods is \"CC Swords\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "ccbgssse025-swords.esl",
+        "Inn.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - Lanterns patch.esp",
+      "text": "Which mods is \"Lanterns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Inn.esp",
+        "Lanterns.esp"
+      ],
+      "many": true,
+      "answer": [
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - Lux patch.esp",
+      "text": "Which mods is \"Lux\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Inn.esp",
+        "Lux - Resources.esp",
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        3
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - USSEP patch.esp",
+      "text": "Which mods is \"USSEP\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "ccBGSSSE001-Fish.esm",
+        "ccQDRSSE001-SurvivalMode.esl",
+        "Inn.esp",
+        "Unofficial Skyrim Special Edition Patch.esp"
+      ],
+      "many": true,
+      "answer": [
+        4
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Bards patch.esp",
+      "text": "Which mods is \"Bards\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Bards.esp",
+        "Keep.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Big Towns patch.esp",
+      "text": "Which mods is \"Big Towns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Big Towns.esp",
+        "Keep.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - CC Swords patch.esp",
+      "text": "Which mods is \"CC Swords\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "ccbgssse025-swords.esl",
+        "Keep.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Lanterns patch.esp",
+      "text": "Which mods is \"Lanterns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Keep.esp",
+        "Lanterns.esp"
+      ],
+      "many": true,
+      "answer": [
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Lux patch.esp",
+      "text": "Which mods is \"Lux\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Keep.esp",
+        "Lux - Resources.esp",
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        3
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Rugs patch.esp",
+      "text": "Which mods is \"Rugs\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Keep.esp"
+      ],
+      "many": true,
+      "answer": [],
+      "answered": false,
+      "sure": false
+    },
+    {
+      "id": "when:combined/Cosy Inn - Lux + Lanterns + Bards patch.esp",
+      "text": "Which mods is \"Lux + Lanterns + Bards\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Inn.esp",
+        "Lux.esp",
+        "Bards.esp",
+        "Lanterns.esp"
+      ],
+      "many": true,
+      "answer": [
+        2,
+        3,
+        4
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:combined/Cosy Inn - Lux + Lanterns patch.esp",
+      "text": "Which mods is \"Lux + Lanterns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Inn.esp",
+        "Lanterns.esp",
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        2,
+        3
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "combined",
+      "text": "2 patches build on other patches of this mod (\"Cosy Inn - Lux + Lanterns patch\", \"Cosy Inn - Lux + Lanterns + Bards patch\"). How are they installed?",
+      "choices": [
+        "Automatically, when the patches they build on are chosen",
+        "As choices, with the other patches"
+      ],
+      "many": false,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    }
+  ],
+  "project": {
+    "format": 1,
+    "info": {
+      "name": "mod",
+      "author": "",
+      "version": "1.0",
+      "description": ""
+    },
+    "module": {
+      "name": "mod"
+    },
+    "requiredFiles": [],
+    "steps": [
+      {
+        "name": "Your mods",
+        "groups": [
+          {
+            "name": "Which of these do you use?",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Cosy Inn",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Inn.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "Shows the patches for Cosy Inn.",
+                "flags": [
+                  {
+                    "name": "page: Cosy Inn",
+                    "value": "On"
+                  }
+                ]
+              },
+              {
+                "name": "Old Keep",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Keep.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "Shows the patches for Old Keep.",
+                "flags": [
+                  {
+                    "name": "page: Old Keep",
+                    "value": "On"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Cosy Inn",
+        "groups": [
+          {
+            "name": "Creation Club",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Swords",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "ccbgssse025-swords.esl",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with ccbgssse025-swords.esl. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - CC Swords patch.esp",
+                    "destination": "Cosy Inn - CC Swords patch.esp"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Other mods",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Bards",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Bards.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Bards.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - Bards patch.esp",
+                    "destination": "Cosy Inn - Bards patch.esp"
+                  }
+                ],
+                "flags": [
+                  {
+                    "name": "Cosy Inn - Bards patch",
+                    "value": "On"
+                  }
+                ]
+              },
+              {
+                "name": "Big Towns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Big Towns.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Big Towns.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - Big Towns patch.esp",
+                    "destination": "Cosy Inn - Big Towns patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lanterns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lanterns.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lanterns.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - Lanterns patch.esp",
+                    "destination": "Cosy Inn - Lanterns patch.esp"
+                  }
+                ],
+                "flags": [
+                  {
+                    "name": "Cosy Inn - Lanterns patch",
+                    "value": "On"
+                  }
+                ]
+              },
+              {
+                "name": "Lux",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lux.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - Lux patch.esp",
+                    "destination": "Cosy Inn - Lux patch.esp"
+                  }
+                ],
+                "flags": [
+                  {
+                    "name": "Cosy Inn - Lux patch",
+                    "value": "On"
+                  }
+                ]
+              },
+              {
+                "name": "USSEP",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Unofficial Skyrim Special Edition Patch.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Unofficial Skyrim Special Edition Patch.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - USSEP patch.esp",
+                    "destination": "Cosy Inn - USSEP patch.esp"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "visible": {
+          "flag": "page: Cosy Inn",
+          "value": "On"
+        }
+      },
+      {
+        "name": "Old Keep",
+        "groups": [
+          {
+            "name": "Creation Club",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Swords",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "ccbgssse025-swords.esl",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with ccbgssse025-swords.esl. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Old Keep - CC Swords patch.esp",
+                    "destination": "Old Keep - CC Swords patch.esp"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Other mods",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Bards",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Bards.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Bards.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Old Keep - Bards patch.esp",
+                    "destination": "Old Keep - Bards patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Big Towns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Big Towns.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Big Towns.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Old Keep - Big Towns patch.esp",
+                    "destination": "Old Keep - Big Towns patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lanterns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lanterns.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lanterns.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Old Keep - Lanterns patch.esp",
+                    "destination": "Old Keep - Lanterns patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lux",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lux.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Old Keep - Lux patch.esp",
+                    "destination": "Old Keep - Lux patch.esp"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Choose these yourself",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Rugs",
+                "description": "Choose this if you use the mod it is for; it can't be detected.",
+                "files": [
+                  {
+                    "file": "Old Keep - Rugs patch.esp",
+                    "destination": "Old Keep - Rugs patch.esp"
+                  },
+                  {
+                    "folder": "Rugs patch",
+                    "destination": ""
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "visible": {
+          "flag": "page: Old Keep",
+          "value": "On"
+        }
+      }
+    ],
+    "conditionalFiles": [
+      {
+        "when": {
+          "all": [
+            {
+              "flag": "Cosy Inn - Bards patch",
+              "value": "On"
+            },
+            {
+              "flag": "Cosy Inn - Lanterns patch",
+              "value": "On"
+            },
+            {
+              "flag": "Cosy Inn - Lux patch",
+              "value": "On"
+            }
+          ]
+        },
+        "files": [
+          {
+            "file": "combined/Cosy Inn - Lux + Lanterns + Bards patch.esp",
+            "destination": "Cosy Inn - Lux + Lanterns + Bards patch.esp"
+          }
+        ]
+      },
+      {
+        "when": {
+          "all": [
+            {
+              "flag": "Cosy Inn - Lanterns patch",
+              "value": "On"
+            },
+            {
+              "flag": "Cosy Inn - Lux patch",
+              "value": "On"
+            }
+          ]
+        },
+        "files": [
+          {
+            "file": "combined/Cosy Inn - Lux + Lanterns patch.esp",
+            "destination": "Cosy Inn - Lux + Lanterns patch.esp"
+          }
+        ]
+      }
+    ]
+  }
+}
+## patch-hub (answers.json)
+{
+  "written": false,
+  "file": "tests/infer/patch-hub/mod/fomod/fomod.json",
+  "notes": [],
+  "questions": [
+    {
+      "id": "pages",
+      "text": "Which of these mods get a page of their own? Their patches are shown only to users who say they have the mod.",
+      "choices": [
+        "Cosy Inn (Inn.esp, 8 patches)",
+        "Old Keep (Keep.esp, 6 patches)"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": true,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - Bards patch.esp",
+      "text": "Which mods is \"Bards\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Bards.esp",
+        "Inn.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - Big Towns patch.esp",
+      "text": "Which mods is \"Big Towns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Big Towns.esp",
+        "Inn.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - CC Swords patch.esp",
+      "text": "Which mods is \"CC Swords\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "ccbgssse025-swords.esl",
+        "Inn.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - Lanterns patch.esp",
+      "text": "Which mods is \"Lanterns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Inn.esp",
+        "Lanterns.esp"
+      ],
+      "many": true,
+      "answer": [
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - Lux patch.esp",
+      "text": "Which mods is \"Lux\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Inn.esp",
+        "Lux - Resources.esp",
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        3
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Cosy Inn - USSEP patch.esp",
+      "text": "Which mods is \"USSEP\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "ccBGSSSE001-Fish.esm",
+        "ccQDRSSE001-SurvivalMode.esl",
+        "Inn.esp",
+        "Unofficial Skyrim Special Edition Patch.esp"
+      ],
+      "many": true,
+      "answer": [
+        4
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Bards patch.esp",
+      "text": "Which mods is \"Bards\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Bards.esp",
+        "Keep.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Big Towns patch.esp",
+      "text": "Which mods is \"Big Towns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Big Towns.esp",
+        "Keep.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - CC Swords patch.esp",
+      "text": "Which mods is \"CC Swords\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "ccbgssse025-swords.esl",
+        "Keep.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Lanterns patch.esp",
+      "text": "Which mods is \"Lanterns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Keep.esp",
+        "Lanterns.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Lux patch.esp",
+      "text": "Which mods is \"Lux\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Keep.esp",
+        "Lux - Resources.esp",
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        3
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Old Keep - Rugs patch.esp",
+      "text": "Which mods is \"Rugs\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Keep.esp"
+      ],
+      "many": true,
+      "answer": [],
+      "answered": false,
+      "sure": false
+    },
+    {
+      "id": "when:combined/Cosy Inn - Lux + Lanterns + Bards patch.esp",
+      "text": "Which mods is \"Lux + Lanterns + Bards\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Inn.esp",
+        "Lux.esp",
+        "Bards.esp",
+        "Lanterns.esp"
+      ],
+      "many": true,
+      "answer": [
+        2,
+        3,
+        4
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:combined/Cosy Inn - Lux + Lanterns patch.esp",
+      "text": "Which mods is \"Lux + Lanterns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Inn.esp",
+        "Lanterns.esp",
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        2,
+        3
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "combined",
+      "text": "2 patches build on other patches of this mod (\"Cosy Inn - Lux + Lanterns patch\", \"Cosy Inn - Lux + Lanterns + Bards patch\"). How are they installed?",
+      "choices": [
+        "Automatically, when the patches they build on are chosen",
+        "As choices, with the other patches"
+      ],
+      "many": false,
+      "answer": [
+        2
+      ],
+      "answered": true,
+      "sure": true
+    }
+  ],
+  "project": {
+    "format": 1,
+    "info": {
+      "name": "mod",
+      "author": "",
+      "version": "1.0",
+      "description": ""
+    },
+    "module": {
+      "name": "mod"
+    },
+    "requiredFiles": [],
+    "steps": [
+      {
+        "name": "Your mods",
+        "groups": [
+          {
+            "name": "Which of these do you use?",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Cosy Inn",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Inn.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "Shows the patches for Cosy Inn.",
+                "flags": [
+                  {
+                    "name": "page: Cosy Inn",
+                    "value": "On"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Cosy Inn",
+        "groups": [
+          {
+            "name": "Creation Club",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Swords",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "ccbgssse025-swords.esl",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with ccbgssse025-swords.esl. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - CC Swords patch.esp",
+                    "destination": "Cosy Inn - CC Swords patch.esp"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Other mods",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Bards",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Bards.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Bards.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - Bards patch.esp",
+                    "destination": "Cosy Inn - Bards patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Big Towns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Big Towns.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Big Towns.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - Big Towns patch.esp",
+                    "destination": "Cosy Inn - Big Towns patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lanterns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lanterns.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lanterns.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - Lanterns patch.esp",
+                    "destination": "Cosy Inn - Lanterns patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lux",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lux.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - Lux patch.esp",
+                    "destination": "Cosy Inn - Lux patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lux + Lanterns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Lanterns.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Lux.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lanterns.esp, Lux.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "combined/Cosy Inn - Lux + Lanterns patch.esp",
+                    "destination": "Cosy Inn - Lux + Lanterns patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lux + Lanterns + Bards",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Lux.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Bards.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Lanterns.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Bards.esp, Lanterns.esp, Lux.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "combined/Cosy Inn - Lux + Lanterns + Bards patch.esp",
+                    "destination": "Cosy Inn - Lux + Lanterns + Bards patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "USSEP",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Unofficial Skyrim Special Edition Patch.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Unofficial Skyrim Special Edition Patch.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Cosy Inn - USSEP patch.esp",
+                    "destination": "Cosy Inn - USSEP patch.esp"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "visible": {
+          "flag": "page: Cosy Inn",
+          "value": "On"
+        }
+      },
+      {
+        "name": "Other patches",
+        "groups": [
+          {
+            "name": "Old Keep",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Bards",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Bards.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Keep.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Bards.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Old Keep - Bards patch.esp",
+                    "destination": "Old Keep - Bards patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Big Towns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Big Towns.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Keep.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Big Towns.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Old Keep - Big Towns patch.esp",
+                    "destination": "Old Keep - Big Towns patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lanterns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Keep.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Lanterns.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lanterns.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Old Keep - Lanterns patch.esp",
+                    "destination": "Old Keep - Lanterns patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lux",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Keep.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Lux.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Old Keep - Lux patch.esp",
+                    "destination": "Old Keep - Lux patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Rugs",
+                "description": "Choose this if you use the mod it is for; it can't be detected.",
+                "files": [
+                  {
+                    "file": "Old Keep - Rugs patch.esp",
+                    "destination": "Old Keep - Rugs patch.esp"
+                  },
+                  {
+                    "folder": "Rugs patch",
+                    "destination": ""
+                  }
+                ]
+              },
+              {
+                "name": "Swords",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "ccbgssse025-swords.esl",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Keep.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with ccbgssse025-swords.esl. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Old Keep - CC Swords patch.esp",
+                    "destination": "Old Keep - CC Swords patch.esp"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+## sword (guesses)
+{
+  "written": false,
+  "file": "tests/infer/sword/mod/fomod/fomod.json",
+  "notes": [
+    "not installed, because it isn't clear where in Data they go: Unknown/"
+  ],
+  "questions": [
+    {
+      "id": "together:Versions",
+      "text": "These plugins are side by side in Versions: Scabbard1.esp, Scabbard2.esp. How are they used?",
+      "choices": [
+        "All of them are installed together",
+        "The user picks any of them",
+        "The user picks one of them"
+      ],
+      "many": false,
+      "answer": [
+        3
+      ],
+      "answered": false,
+      "sure": false
+    },
+    {
+      "id": "always",
+      "text": "Which of these are always installed? The others become choices.",
+      "choices": [
+        "00 Core (3 files)",
+        "20 Optional Glow (1 file)",
+        "30 Meshes Low Poly (1 file)"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": false
+    },
+    {
+      "id": "when:Patches/Sword - Lanterns.esp",
+      "text": "Which mods is \"Lanterns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Lanterns.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Patches/Sword - Lux.esp",
+      "text": "Which mods is \"Lux\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "choose:10 Textures 2K",
+      "text": "\"Textures 2K\", \"Textures 4K\" install the same files, so at most one of them can be used. Does the user have to choose one?",
+      "choices": [
+        "Yes, exactly one",
+        "No, one or none"
+      ],
+      "many": false,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "choose:Versions/Scabbard1.esp",
+      "text": "\"Scabbard1\", \"Scabbard2\" are versions of each other. Does the user have to choose one?",
+      "choices": [
+        "Yes, exactly one",
+        "No, one or none"
+      ],
+      "many": false,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    }
+  ],
+  "project": {
+    "format": 1,
+    "info": {
+      "name": "mod",
+      "author": "",
+      "version": "1.0",
+      "description": ""
+    },
+    "module": {
+      "name": "mod"
+    },
+    "requiredFiles": [
+      {
+        "folder": "00 Core",
+        "destination": ""
+      }
+    ],
+    "steps": [
+      {
+        "name": "Options",
+        "groups": [
+          {
+            "name": "Texture size",
+            "type": "SelectExactlyOne",
+            "options": [
+              {
+                "name": "Textures 2K",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "10 Textures 2K",
+                    "destination": ""
+                  }
+                ]
+              },
+              {
+                "name": "Textures 4K",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "10 Textures 4K",
+                    "destination": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Versions",
+            "type": "SelectExactlyOne",
+            "options": [
+              {
+                "name": "Scabbard1",
+                "description": "",
+                "files": [
+                  {
+                    "file": "Versions/Scabbard1.esp",
+                    "destination": "Scabbard1.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Scabbard2",
+                "description": "",
+                "files": [
+                  {
+                    "file": "Versions/Scabbard2.esp",
+                    "destination": "Scabbard2.esp"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Options",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Meshes Low Poly",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "30 Meshes Low Poly",
+                    "destination": "meshes"
+                  }
+                ]
+              },
+              {
+                "name": "Optional Glow",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "20 Optional Glow",
+                    "destination": "",
+                    "priority": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Patches",
+        "groups": [
+          {
+            "name": "Patches",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Lanterns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lanterns.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lanterns.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Patches/Sword - Lanterns.esp",
+                    "destination": "Sword - Lanterns.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lux",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lux.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Patches/Sword - Lux.esp",
+                    "destination": "Sword - Lux.esp"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+## sword (answers.json)
+{
+  "written": false,
+  "file": "tests/infer/sword/mod/fomod/fomod.json",
+  "notes": [
+    "not installed, because it isn't clear where in Data they go: Unknown/"
+  ],
+  "questions": [
+    {
+      "id": "together:Versions",
+      "text": "These plugins are side by side in Versions: Scabbard1.esp, Scabbard2.esp. How are they used?",
+      "choices": [
+        "All of them are installed together",
+        "The user picks any of them",
+        "The user picks one of them"
+      ],
+      "many": false,
+      "answer": [
+        2
+      ],
+      "answered": true,
+      "sure": true
+    },
+    {
+      "id": "always",
+      "text": "Which of these are always installed? The others become choices.",
+      "choices": [
+        "00 Core (3 files)",
+        "20 Optional Glow (1 file)",
+        "30 Meshes Low Poly (1 file)",
+        "Versions/Scabbard1.esp (1 file)",
+        "Versions/Scabbard2.esp (1 file)"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        3
+      ],
+      "answered": true,
+      "sure": true
+    },
+    {
+      "id": "when:Patches/Sword - Lanterns.esp",
+      "text": "Which mods is \"Lanterns\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Lanterns.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Patches/Sword - Lux.esp",
+      "text": "Which mods is \"Lux\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "choose:10 Textures 2K",
+      "text": "\"Textures 2K\", \"Textures 4K\" install the same files, so at most one of them can be used. Does the user have to choose one?",
+      "choices": [
+        "Yes, exactly one",
+        "No, one or none"
+      ],
+      "many": false,
+      "answer": [
+        2
+      ],
+      "answered": true,
+      "sure": true
+    }
+  ],
+  "project": {
+    "format": 1,
+    "info": {
+      "name": "mod",
+      "author": "",
+      "version": "1.0",
+      "description": ""
+    },
+    "module": {
+      "name": "mod"
+    },
+    "requiredFiles": [
+      {
+        "folder": "00 Core",
+        "destination": ""
+      },
+      {
+        "folder": "30 Meshes Low Poly",
+        "destination": "meshes"
+      }
+    ],
+    "steps": [
+      {
+        "name": "Options",
+        "groups": [
+          {
+            "name": "Texture size",
+            "type": "SelectAtMostOne",
+            "options": [
+              {
+                "name": "Textures 2K",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "10 Textures 2K",
+                    "destination": ""
+                  }
+                ]
+              },
+              {
+                "name": "Textures 4K",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "10 Textures 4K",
+                    "destination": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Options",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Optional Glow",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "20 Optional Glow",
+                    "destination": "",
+                    "priority": 1
+                  }
+                ]
+              },
+              {
+                "name": "Scabbard1",
+                "description": "",
+                "files": [
+                  {
+                    "file": "Versions/Scabbard1.esp",
+                    "destination": "Scabbard1.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Scabbard2",
+                "description": "",
+                "files": [
+                  {
+                    "file": "Versions/Scabbard2.esp",
+                    "destination": "Scabbard2.esp"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Patches",
+        "groups": [
+          {
+            "name": "Patches",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Lanterns",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lanterns.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lanterns.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Patches/Sword - Lanterns.esp",
+                    "destination": "Sword - Lanterns.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Lux",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Lux.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "file": "Patches/Sword - Lux.esp",
+                    "destination": "Sword - Lux.esp"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+## tangles (guesses)
+{
+  "written": false,
+  "file": "tests/infer/tangles/mod/fomod/fomod.json",
+  "notes": [],
+  "questions": [
+    {
+      "id": "when:CACO/Glow patch",
+      "text": "Which mods is \"Glow\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "CACO.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:CACO/More",
+      "text": "Which mods is \"More\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Rain.esp",
+        "CACO.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": false
+    },
+    {
+      "id": "when:Patches/Tower - Addon Lux patch.esp",
+      "text": "Which mods is \"Addon Lux\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Patches/Tower - Fog (Lux) patch.esp",
+      "text": "Which mods is \"Fog (Lux)\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Fog.esp",
+        "Lux.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Patches/Tower - Rain (Lux) patch.esp",
+      "text": "Which mods is \"Rain (Lux)\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Lux.esp",
+        "Rain.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Patches/Tower - Rain (Lux) patch_2K.esp",
+      "text": "Which mods is \"Rain (Lux) patch_2K\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Lux.esp",
+        "Rain.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Patches/Tower - Snow (Lux) patch.esp",
+      "text": "Which mods is \"Snow (Lux)\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Lux.esp",
+        "Snow.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:Patches/Tower - Wind (Lux) patch.esp",
+      "text": "Which mods is \"Wind (Lux)\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Lux.esp",
+        "Wind.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:WACCF/Glow patch",
+      "text": "Which mods is \"Glow\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "WACCF.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:WACCF/More",
+      "text": "Which mods is \"More\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Rain.esp",
+        "WACCF.esp"
+      ],
+      "many": true,
+      "answer": [
+        1,
+        2
+      ],
+      "answered": false,
+      "sure": false
+    },
+    {
+      "id": "choose:2K/Snow",
+      "text": "\"Snow\", \"Snow\" install the same files, so at most one of them can be used. Does the user have to choose one?",
+      "choices": [
+        "Yes, exactly one",
+        "No, one or none"
+      ],
+      "many": false,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "choose:Main Files AE",
+      "text": "\"Main Files AE\", \"Main Files SE\" install the same files, so at most one of them can be used. Does the user have to choose one?",
+      "choices": [
+        "Yes, exactly one",
+        "No, one or none"
+      ],
+      "many": false,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "combined",
+      "text": "5 patches build on other patches of this mod (\"Tower - Addon Lux patch\", \"Loop A patch\", \"Loop B patch\", \"More\", \"More\"). How are they installed?",
+      "choices": [
+        "Automatically, when the patches they build on are chosen",
+        "As choices, with the other patches"
+      ],
+      "many": false,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    }
+  ],
+  "project": {
+    "format": 1,
+    "info": {
+      "name": "mod",
+      "author": "",
+      "version": "1.0",
+      "description": ""
+    },
+    "module": {
+      "name": "mod"
+    },
+    "requiredFiles": [],
+    "steps": [
+      {
+        "name": "Options",
+        "groups": [
+          {
+            "name": "Texture size",
+            "type": "SelectExactlyOne",
+            "options": [
+              {
+                "name": "Snow (2K)",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "2K/Snow",
+                    "destination": ""
+                  }
+                ]
+              },
+              {
+                "name": "Snow (4K)",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "4K/Snow",
+                    "destination": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Game version",
+            "type": "SelectExactlyOne",
+            "options": [
+              {
+                "name": "Main Files AE",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "Main Files AE",
+                    "destination": ""
+                  }
+                ]
+              },
+              {
+                "name": "Main Files SE",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "Main Files SE",
+                    "destination": ""
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Patches",
+        "groups": [
+          {
+            "name": "Patches",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Glow (CACO)",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "CACO.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with CACO.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "folder": "CACO/Glow patch",
+                    "destination": ""
+                  }
+                ],
+                "flags": [
+                  {
+                    "name": "CACO/Glow patch",
+                    "value": "On"
+                  }
+                ]
+              },
+              {
+                "name": "Glow (WACCF)",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "WACCF.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with WACCF.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "folder": "WACCF/Glow patch",
+                    "destination": ""
+                  }
+                ],
+                "flags": [
+                  {
+                    "name": "WACCF/Glow patch",
+                    "value": "On"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Tower",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Fog (Lux)",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Fog.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Lux.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Fog.esp, Lux.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Patches/Tower - Fog (Lux) patch.esp",
+                    "destination": "Tower - Fog (Lux) patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Rain (Lux)",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Lux.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Rain.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp, Rain.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Patches/Tower - Rain (Lux) patch.esp",
+                    "destination": "Tower - Rain (Lux) patch.esp"
+                  },
+                  {
+                    "file": "Patches/Tower - Rain (Lux) patch.bsa",
+                    "destination": "Tower - Rain (Lux) patch.bsa"
+                  }
+                ]
+              },
+              {
+                "name": "Rain (Lux) patch_2K",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Lux.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Rain.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp, Rain.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Patches/Tower - Rain (Lux) patch_2K.esp",
+                    "destination": "Tower - Rain (Lux) patch_2K.esp"
+                  },
+                  {
+                    "file": "Patches/Tower - Rain (Lux) patch_2K.bsa",
+                    "destination": "Tower - Rain (Lux) patch_2K.bsa"
+                  }
+                ]
+              },
+              {
+                "name": "Snow (Lux)",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Lux.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Snow.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp, Snow.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Patches/Tower - Snow (Lux) patch.esp",
+                    "destination": "Tower - Snow (Lux) patch.esp"
+                  }
+                ]
+              },
+              {
+                "name": "Wind (Lux)",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "all": [
+                          {
+                            "plugin": "Lux.esp",
+                            "state": "Active"
+                          },
+                          {
+                            "plugin": "Wind.esp",
+                            "state": "Active"
+                          }
+                        ]
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Lux.esp, Wind.esp. Selected for you when everything it needs is there.",
+                "files": [
+                  {
+                    "file": "Patches/Tower - Wind (Lux) patch.esp",
+                    "destination": "Tower - Wind (Lux) patch.esp"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Choose these yourself",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Loop A",
+                "description": "Choose this if you use the mod it is for; it can't be detected.",
+                "files": [
+                  {
+                    "file": "Patches/Loop A patch.esp",
+                    "destination": "Loop A patch.esp"
+                  }
+                ],
+                "flags": [
+                  {
+                    "name": "Loop A patch",
+                    "value": "On"
+                  }
+                ]
+              },
+              {
+                "name": "Tower Addon",
+                "description": "Choose this if you use the mod it is for; it can't be detected.",
+                "files": [
+                  {
+                    "folder": "Tower Addon",
+                    "destination": ""
+                  }
+                ],
+                "flags": [
+                  {
+                    "name": "Tower Addon",
+                    "value": "On"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "conditionalFiles": [
+      {
+        "when": {
+          "all": [
+            {
+              "flag": "CACO/Glow patch",
+              "value": "On"
+            },
+            {
+              "plugin": "Rain.esp",
+              "state": "Active"
+            }
+          ]
+        },
+        "files": [
+          {
+            "folder": "CACO/More",
+            "destination": ""
+          }
+        ]
+      },
+      {
+        "when": {
+          "flag": "Loop A patch",
+          "value": "On"
+        },
+        "files": [
+          {
+            "file": "Patches/Loop B patch.esp",
+            "destination": "Loop B patch.esp"
+          }
+        ]
+      },
+      {
+        "when": {
+          "all": [
+            {
+              "flag": "Tower Addon",
+              "value": "On"
+            },
+            {
+              "plugin": "Lux.esp",
+              "state": "Active"
+            }
+          ]
+        },
+        "files": [
+          {
+            "file": "Patches/Tower - Addon Lux patch.esp",
+            "destination": "Tower - Addon Lux patch.esp"
+          }
+        ]
+      },
+      {
+        "when": {
+          "all": [
+            {
+              "flag": "WACCF/Glow patch",
+              "value": "On"
+            },
+            {
+              "plugin": "Rain.esp",
+              "state": "Active"
+            }
+          ]
+        },
+        "files": [
+          {
+            "folder": "WACCF/More",
+            "destination": ""
+          }
+        ]
+      }
+    ]
+  }
+}
