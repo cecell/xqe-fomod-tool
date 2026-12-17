@@ -160,7 +160,8 @@ R"HELP(PROJECT FILE: fomod.json (format 1)
           "destination": where it goes, relative to the game's Data folder.
               file:   the full target path ("x.esp", "textures/a.dds"). Omitted = the same
                       as the source path, which is rarely right when the source sits inside
-                      an option folder. Ending in / keeps the source's file name.
+                      an option folder. "" = straight into Data under its own name. Never end it
+                      in /: the installer then makes that folder and leaves the file out.
               folder: the folder its contents go into. "" = straight into Data. Omitted =
                       the source path.
           "priority": whole number (default 0). When two items install the same target, the
@@ -277,7 +278,8 @@ R"HELP(CHECKS (check, build and validate)
            doesn't read                     FOMOD124 the same file installed twice
   FOMOD113 "Data/" inside a destination     FOMOD125 ModuleConfig.xml out of date with fomod.json
                                             FOMOD126 sorted order differs from the written order
-                                            FOMOD127 info without name, author or version
+  FOMOD128 a condition names a plugin that   FOMOD127 info without name, author or version
+           can't exist ("Mod" for "Mod.esp") FOMOD129 a file's destination ends in a slash
   Errors stop the mod installing correctly; fix warnings too unless they're intended; notes
   are information.
 

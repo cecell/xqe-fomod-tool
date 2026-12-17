@@ -1,0 +1,368 @@
+{
+  "format": 1,
+  "info": {
+    "name": "Exclusive",
+    "author": "Tests",
+    "version": "1.0"
+  },
+  "module": {
+    "name": "Exclusive"
+  },
+  "steps": [
+    {
+      "name": "Read me",
+      "groups": [
+        {
+          "name": "Changes",
+          "type": "SelectExactlyOne",
+          "options": [
+            {
+              "name": "Change log",
+              "description": "- Only text: a note, not a warning."
+            }
+          ]
+        },
+        {
+          "name": "Unfinished",
+          "type": "SelectAny",
+          "options": [
+            {
+              "name": "No files yet"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Choose",
+      "groups": [
+        {
+          "name": "Target",
+          "type": "SelectExactlyOne",
+          "options": [
+            {
+              "name": "First",
+              "description": "First.",
+              "flags": [
+                {
+                  "name": "target",
+                  "value": "first"
+                }
+              ]
+            },
+            {
+              "name": "Second",
+              "description": "Second.",
+              "flags": [
+                {
+                  "name": "target",
+                  "value": "second"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Merged",
+          "type": "SelectAny",
+          "options": [
+            {
+              "name": "Merged mod",
+              "description": "Merged mod.",
+              "flags": [
+                {
+                  "name": "merged",
+                  "value": "On"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "First",
+      "visible": {
+        "flag": "target",
+        "value": "first"
+      },
+      "groups": [
+        {
+          "name": "First",
+          "type": "SelectAny",
+          "options": [
+            {
+              "name": "First patch",
+              "description": "First patch.",
+              "type": {
+                "default": "Optional",
+                "patterns": [
+                  {
+                    "when": {
+                      "flag": "merged",
+                      "value": "On"
+                    },
+                    "type": "Optional"
+                  },
+                  {
+                    "when": {
+                      "all": [
+                        {
+                          "flag": "merged",
+                          "value": ""
+                        },
+                        {
+                          "plugin": "Base.esp",
+                          "state": "Active"
+                        }
+                      ]
+                    },
+                    "type": "Recommended"
+                  }
+                ]
+              },
+              "files": [
+                {
+                  "file": "A/Patch.esp",
+                  "destination": "Patch.esp"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Second",
+      "visible": {
+        "all": [
+          {
+            "flag": "target",
+            "value": "second"
+          }
+        ]
+      },
+      "groups": [
+        {
+          "name": "Second",
+          "type": "SelectAny",
+          "options": [
+            {
+              "name": "Second patch",
+              "description": "Second patch.",
+              "type": {
+                "default": "Optional",
+                "patterns": [
+                  {
+                    "when": {
+                      "plugin": "Base.esp",
+                      "state": "Active"
+                    },
+                    "type": "Recommended"
+                  }
+                ]
+              },
+              "files": [
+                {
+                  "file": "B/Patch.esp",
+                  "destination": "Patch.esp"
+                }
+              ]
+            },
+            {
+              "name": "Redundant rule",
+              "description": "Redundant rule.",
+              "type": {
+                "default": "Optional",
+                "patterns": [
+                  {
+                    "when": {
+                      "plugin": "Base.esp",
+                      "state": "Active"
+                    },
+                    "type": "Optional"
+                  }
+                ]
+              },
+              "files": [
+                {
+                  "file": "A/textures/ex/t.dds",
+                  "destination": "textures/ex/t.dds"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Names",
+      "groups": [
+        {
+          "name": "Names",
+          "type": "SelectAny",
+          "options": [
+            {
+              "name": "No extension",
+              "description": "No extension.",
+              "type": {
+                "default": "Optional",
+                "patterns": [
+                  {
+                    "when": {
+                      "plugin": "Training Dummies XP",
+                      "state": "Active"
+                    },
+                    "type": "Recommended"
+                  }
+                ]
+              },
+              "files": [
+                {
+                  "file": "Plain/Plain.esp",
+                  "destination": ""
+                }
+              ]
+            },
+            {
+              "name": "Twice",
+              "description": "Twice.",
+              "type": {
+                "default": "Optional",
+                "patterns": [
+                  {
+                    "when": {
+                      "plugin": "Other.esp.esp",
+                      "state": "Active"
+                    },
+                    "type": "Recommended"
+                  }
+                ]
+              },
+              "files": [
+                {
+                  "file": "One/One.esp",
+                  "destination": ""
+                }
+              ]
+            },
+            {
+              "name": "Space",
+              "description": "Space.",
+              "type": {
+                "default": "Optional",
+                "patterns": [
+                  {
+                    "when": {
+                      "any": [
+                        {
+                          "plugin": "Religion.esp ",
+                          "state": "Active"
+                        },
+                        {
+                          "plugin": "SKSE/Plugins/thing.dll",
+                          "state": "Active"
+                        }
+                      ]
+                    },
+                    "type": "Recommended"
+                  }
+                ]
+              },
+              "files": [
+                {
+                  "file": "Two/One.esp",
+                  "destination": ""
+                }
+              ]
+            },
+            {
+              "name": "Slash",
+              "description": "Slash.",
+              "files": [
+                {
+                  "file": "Slash/s.nif",
+                  "destination": "meshes/ex/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "conditionalFiles": [
+    {
+      "when": {
+        "all": [
+          {
+            "plugin": "X.esp",
+            "state": "Active"
+          },
+          {
+            "flag": "target",
+            "value": "first"
+          }
+        ]
+      },
+      "files": [
+        {
+          "file": "B/Patch.esp",
+          "destination": "Combo.esp"
+        }
+      ]
+    },
+    {
+      "when": {
+        "all": [
+          {
+            "plugin": "x.esp",
+            "state": "Missing"
+          },
+          {
+            "flag": "target",
+            "value": "first"
+          }
+        ]
+      },
+      "files": [
+        {
+          "file": "C/Patch.esp",
+          "destination": "Combo.esp"
+        }
+      ]
+    },
+    {
+      "when": {
+        "all": [
+          {
+            "flag": "target",
+            "value": "second"
+          }
+        ]
+      },
+      "files": [
+        {
+          "file": "A/Patch.esp",
+          "destination": "Combo.esp"
+        }
+      ]
+    },
+    {
+      "when": {
+        "all": [
+          {
+            "flag": "merged",
+            "value": "On"
+          }
+        ]
+      },
+      "files": [
+        {
+          "file": "Copy/Patch.esp",
+          "destination": "Combo.esp"
+        }
+      ]
+    }
+  ]
+}

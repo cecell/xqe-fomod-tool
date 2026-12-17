@@ -102,12 +102,14 @@ namespace fomod::analysis
             int step = -1, group = -1, option = -1;
             std::string groupType;
             std::vector<Mapping> maps;
+            std::vector<const json *> facts; // conditions that hold whenever this unit installs
+            int pos = 0;                     // display position of the page they are tested on
         };
 
         class Analyzer
         {
         public:
-            Analyzer(const json &p, const std::vector<ModFile> &files) : m_p(p), m_files(files)
+            Analyzer(const json &p, const std::vector<ModFile> &files, const ContentHasher &hasher) : m_p(p), m_files(files), m_hasher(hasher)
             {
                 for (std::size_t i = 0; i < files.size(); ++i) m_byKey[Key(files[i].path)] = i;
             }
@@ -133,6 +135,7 @@ namespace fomod::analysis
         private:
             const json &m_p;
             const std::vector<ModFile> &m_files;
+            const ContentHasher &m_hasher;
             std::map<std::string, std::size_t> m_byKey; // file key -> index
             std::vector<Unit> m_units;
             std::vector<Finding> m_out;
@@ -206,9 +209,15 @@ namespace fomod::analysis
                 {
                     const auto it = m_byKey.find(Lower(source));
                     if (it == m_byKey.end()) return; // reported by FOMOD020
-                    std::string dest = rawDest;
-                    if (!dest.empty() && (dest.back() == '/' || dest.back() == '\\')) dest += FileName(source);
-                    dest = Slashes(dest);
+                    if (!rawDest.empty() && (rawDest.back() == '/' || rawDest.back() == '\\'))
+                    {
+                        Add(Severity::Warning, "FOMOD129", where, "",
+                            "The file " + Quote(source) + " has destination " + Quote(rawDest) +
+                                ", which ends in a slash: the installer only creates that folder and doesn't install the file. Write the "
+                                "file name too (" + Quote(Slashes(rawDest) + "/" + FileName(source)) + ").");
+                        return;
+                    }
+                    const std::string dest = rawDest.empty() ? FileName(source) : Slashes(rawDest);
                     out.push_back(Mapping{m_files[it->second].path, dest, Lower(dest), priority + offset, where});
                     return;
                 }
@@ -251,6 +260,8 @@ namespace fomod::analysis
                             u.group = static_cast<int>(g);
                             u.option = static_cast<int>(o);
                             u.groupType = group["type"].get<std::string>();
+                            u.pos = m_stepPos[s];
+                            if (steps[s].contains("visible")) Leaves(steps[s]["visible"], u.facts);
                             if (option.contains("files"))
                                 for (std::size_t i = 0; i < option["files"].size(); ++i)
                                     Resolve(option["files"][i], P(P(u.where, "files"), i), 0, u.maps);
@@ -264,6 +275,8 @@ namespace fomod::analysis
                         u.kind = Unit::Kind::Conditional;
                         u.where = "/conditionalFiles/" + std::to_string(c);
                         u.label = "conditional files #" + std::to_string(c + 1);
+                        u.pos = static_cast<int>(steps.size()); // tested after the last page
+                        Leaves(m_p["conditionalFiles"][c]["when"], u.facts);
                         for (std::size_t i = 0; i < m_p["conditionalFiles"][c]["files"].size(); ++i)
                             Resolve(m_p["conditionalFiles"][c]["files"][i], P(P(u.where, "files"), i), kOffset, u.maps);
                         m_units.push_back(std::move(u));
@@ -275,6 +288,8 @@ namespace fomod::analysis
             {
                 if (c.contains("all"))
                     for (const json &x : c["all"]) Leaves(x, out);
+                else if (c.contains("any") && c["any"].size() == 1)
+                    Leaves(c["any"][0], out);
                 else
                     out.push_back(&c);
             }
@@ -413,7 +428,11 @@ namespace fomod::analysis
                                     Add(Severity::Warning, "FOMOD119", pat_at, OptionLabel(s, g, o),
                                         "This type rule has the same condition as an earlier one, which always matches first, so it never applies.");
                                 seen.push_back(text);
-                                if (pat["type"] == type["default"])
+                                // a rule that gives the default still matters when it keeps a later one from applying
+                                bool shields = false;
+                                for (std::size_t j = i + 1; j < type["patterns"].size(); ++j)
+                                    shields = shields || type["patterns"][j]["type"] != pat["type"];
+                                if (pat["type"] == type["default"] && !shields)
                                     Add(Severity::Info, "FOMOD119", pat_at, OptionLabel(s, g, o),
                                         "This type rule gives the same type as the default (" + pat["type"].get<std::string>() + "), so it changes nothing.");
                             }
@@ -431,6 +450,18 @@ namespace fomod::analysis
                                 "conditional files #" + std::to_string(c + 1),
                                 "These files never install: their condition can never hold (" + *r + ")" + (dests.empty() ? std::string(".") : ": " + List(dests, 4) + "."));
                         }
+                // plugin names no plugin can have
+                std::function<void(const json &, const std::string &, const std::string &)> names = [&](const json &c, const std::string &at,
+                                                                                                      const std::string &ctx) {
+                    if (c.contains("plugin"))
+                        if (auto r = BadPluginName(c["plugin"].get<std::string>()))
+                            Add(Severity::Warning, "FOMOD128", at, ctx,
+                                "Tests plugin " + Quote(c["plugin"].get<std::string>()) + ", which " + *r + ": it is never detected.");
+                    for (const char *k : {"all", "any"})
+                        if (c.contains(k))
+                            for (std::size_t i = 0; i < c[k].size(); ++i) names(c[k][i], at + "/" + k + "/" + std::to_string(i), ctx);
+                };
+                ForEachCondition(names);
                 // conditions on plugins this mod installs itself
                 std::map<std::string, std::string> ownPlugins;
                 for (const Unit &u : m_units)
@@ -446,22 +477,53 @@ namespace fomod::analysis
                         if (c.contains(k))
                             for (std::size_t i = 0; i < c[k].size(); ++i) own(c[k][i], at + "/" + k + "/" + std::to_string(i), ctx);
                 };
-                if (m_p["module"].contains("dependencies")) own(m_p["module"]["dependencies"], "/module/dependencies", "the mod's requirements");
+                ForEachCondition(own, false);
+            }
+
+            using ConditionVisitor = std::function<void(const json &condition, const std::string &where, const std::string &context)>;
+
+            // Every condition in the project: the mod's requirements, pages, type rules and (with
+            // `installs`) conditional files.
+            void ForEachCondition(const ConditionVisitor &visit, bool installs = true) const
+            {
+                const json &steps = Steps();
+                if (m_p["module"].contains("dependencies")) visit(m_p["module"]["dependencies"], "/module/dependencies", "the mod's requirements");
                 for (std::size_t s = 0; s < steps.size(); ++s)
                 {
-                    if (steps[s].contains("visible")) own(steps[s]["visible"], "/steps/" + std::to_string(s) + "/visible", StepLabel(s));
+                    if (steps[s].contains("visible")) visit(steps[s]["visible"], "/steps/" + std::to_string(s) + "/visible", StepLabel(s));
                     for (std::size_t g = 0; g < steps[s]["groups"].size(); ++g)
                         for (std::size_t o = 0; o < steps[s]["groups"][g]["options"].size(); ++o)
                         {
                             const json &opt = steps[s]["groups"][g]["options"][o];
                             if (opt.contains("type") && opt["type"].is_object())
                                 for (std::size_t i = 0; i < opt["type"]["patterns"].size(); ++i)
-                                    own(opt["type"]["patterns"][i]["when"],
-                                        "/steps/" + std::to_string(s) + "/groups/" + std::to_string(g) + "/options/" + std::to_string(o) +
-                                            "/type/patterns/" + std::to_string(i) + "/when",
-                                        OptionLabel(s, g, o));
+                                    visit(opt["type"]["patterns"][i]["when"],
+                                          "/steps/" + std::to_string(s) + "/groups/" + std::to_string(g) + "/options/" + std::to_string(o) +
+                                              "/type/patterns/" + std::to_string(i) + "/when",
+                                          OptionLabel(s, g, o));
                         }
                 }
+                if (installs && m_p.contains("conditionalFiles"))
+                    for (std::size_t c = 0; c < m_p["conditionalFiles"].size(); ++c)
+                        visit(m_p["conditionalFiles"][c]["when"], "/conditionalFiles/" + std::to_string(c) + "/when",
+                              "conditional files #" + std::to_string(c + 1));
+            }
+
+            // Why no plugin can have this name, or nothing when one can. Names with another
+            // extension (a .dll or .bsa) are left alone: some mod managers look for any file.
+            static std::optional<std::string> BadPluginName(const std::string &name)
+            {
+                const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+                if (name.empty() || space(name.front()) || space(name.back())) return "starts or ends with a space";
+                const std::string ext = Ext(Slashes(name));
+                if (kPluginExts.count(ext))
+                {
+                    const std::string stem = name.substr(0, name.size() - 4);
+                    if (kPluginExts.count(Ext(Slashes(stem)))) return "has its extension twice";
+                    return std::nullopt;
+                }
+                if (ext.size() >= 2 && ext.size() <= 4 && kGameExts.count(ext)) return std::nullopt;
+                return "has no .esp, .esm or .esl extension";
             }
 
             // A page or a rule that tests a flag only later pages set.
@@ -521,6 +583,19 @@ namespace fomod::analysis
                 return false;
             }
 
+            // A notice or a changelog: nothing in the group installs or sets anything, and there is
+            // something to read. (An option without files or text is more likely unfinished.)
+            static bool OnlyInforms(const json &group)
+            {
+                for (const json &o : group["options"])
+                {
+                    if ((o.contains("files") && !o["files"].empty()) || (o.contains("flags") && !o["flags"].empty())) return false;
+                    const bool text = o.contains("description") && o["description"].get<std::string>().find_first_not_of(" \t\r\n") != std::string::npos;
+                    if (!text && !o.contains("image")) return false;
+                }
+                return true;
+            }
+
             bool NeverChosen(const json &type) const
             {
                 if (type.is_string()) return type == "NotUsable";
@@ -570,18 +645,20 @@ namespace fomod::analysis
                         const std::string why = anyFlag ? "It installs no files and its flags are never tested" : "It installs no files and sets no flags";
                         if (radio && LooksLikeNone(o["name"].get<std::string>()))
                             Add(Severity::Info, "FOMOD106", u.where, u.label, why + "; fine if it's the \"none of these\" choice.");
+                        else if (!anyFlag && OnlyInforms(Steps()[u.step]["groups"][u.group]))
+                            Add(Severity::Info, "FOMOD106", u.where, u.label, why + "; fine if the group is only there to be read.");
                         else
                             Add(Severity::Warning, "FOMOD106", u.where, u.label, why + ", so choosing it does nothing.");
                     }
                     else if (hasFiles && u.maps.empty())
                         Add(Severity::Warning, "FOMOD106", u.where, u.label,
-                            "It installs nothing: none of its files or folders exist in the mod (see FOMOD020-FOMOD022).");
+                            "It installs nothing: see the findings on its files (FOMOD020-FOMOD022, FOMOD129).");
                     bool blockedWhenDetected = false;
                     if (type.is_object())
                         for (const json &pat : type["patterns"])
                             blockedWhenDetected = blockedWhenDetected || (pat["type"] == "NotUsable" && DetectionOnly(pat["when"]));
                     if (NeverChosen(type))
-                        Add(Severity::Warning, "FOMOD107", u.where, u.label, "It is always NotUsable, so it can never be chosen and never installs.");
+                        Add(!hasFiles && !anyFlag && OnlyInforms(Steps()[u.step]["groups"][u.group]) ? Severity::Info : Severity::Warning, "FOMOD107", u.where, u.label, "It is always NotUsable, so it can never be chosen and never installs.");
                     else if (blockedWhenDetected && type["default"] != "NotUsable")
                         Add(Severity::Warning, "FOMOD121", P(u.where, "type"), u.label,
                             "A type rule makes it NotUsable when plugins or versions are detected. If detection is wrong (a disabled "
@@ -640,54 +717,112 @@ namespace fomod::analysis
             }
 
             // ---- files written twice --------------------------------------------------------------------
+            // Can a flag have value `a` when the page at `posA` is shown and value `b` when the one at
+            // `posB` is (the last position is the end of the installer)?
+            bool FlagCanChange(const std::string &name, const std::string &a, int posA, const std::string &b, int posB) const
+            {
+                const int first = std::min(posA, posB), last = std::max(posA, posB);
+                const std::string &later = posA <= posB ? b : a;
+                const auto it = m_flagSets.find(name);
+                if (it == m_flagSets.end()) return false;
+                const auto v = it->second.find(later);
+                if (v == it->second.end()) return false;
+                for (int setter : v->second)
+                    if (setter >= first && setter < last) return true;
+                return false;
+            }
+
+            // Can both units install in one run of the installer?
             bool Together(const Unit &a, const Unit &b) const
             {
                 if (&a == &b) return true;
                 if (a.kind == Unit::Kind::Option && b.kind == Unit::Kind::Option && a.step == b.step && a.group == b.group &&
                     (a.groupType == "SelectExactlyOne" || a.groupType == "SelectAtMostOne"))
                     return false;
+                for (const json *x : a.facts)
+                    for (const json *y : b.facts)
+                    {
+                        if (x->contains("plugin") && y->contains("plugin") && (*x)["state"] != (*y)["state"] &&
+                            Lower((*x)["plugin"].get<std::string>()) == Lower((*y)["plugin"].get<std::string>()))
+                            return false;
+                        if (x->contains("flag") && y->contains("flag") && (*x)["flag"] == (*y)["flag"] && (*x)["value"] != (*y)["value"] &&
+                            !FlagCanChange((*x)["flag"].get<std::string>(), (*x)["value"].get<std::string>(), a.pos,
+                                           (*y)["value"].get<std::string>(), b.pos))
+                            return false;
+                    }
                 return true;
+            }
+
+            std::string Both(const std::vector<std::size_t> &units) const
+            {
+                if (units.size() == 1) return Cap(m_units[units[0]].label) + " installs";
+                if (units.size() == 2) return Cap(m_units[units[0]].label) + " and " + m_units[units[1]].label + " both install";
+                std::vector<std::string> labels;
+                for (std::size_t u : units) labels.push_back(m_units[u].label);
+                return Cap(List(labels, 4)) + " can install";
             }
 
             void CheckConflicts()
             {
-                std::map<std::string, std::vector<std::pair<std::size_t, std::size_t>>> byDest; // destKey -> (unit, mapping)
-                for (std::size_t u = 0; u < m_units.size(); ++u)
-                    for (std::size_t m = 0; m < m_units[u].maps.size(); ++m) byDest[m_units[u].maps[m].destKey].emplace_back(u, m);
-                struct Pair
+                struct Writer
                 {
-                    std::vector<std::string> sameTarget, duplicates;
+                    std::size_t unit, map;
                 };
-                std::map<std::pair<std::size_t, std::size_t>, Pair> pairs;
+                std::map<std::string, std::vector<Writer>> byDest;
+                for (std::size_t u = 0; u < m_units.size(); ++u)
+                    for (std::size_t m = 0; m < m_units[u].maps.size(); ++m) byDest[m_units[u].maps[m].destKey].push_back({u, m});
+                const auto mapOf = [&](const Writer &w) -> const Mapping & { return m_units[w.unit].maps[w.map]; };
+                const auto sizeOf = [&](const Mapping &m) { return m_files[m_byKey.at(Key(m.source))].size; };
+
+                struct Clash
+                {
+                    Writer a, b;
+                };
+                std::map<std::string, std::vector<Clash>> clashes; // destKey -> writers that can meet there
+                std::set<std::string> compare;                     // different files of one size: the same contents?
                 for (const auto &[dest, writers] : byDest)
                     for (std::size_t i = 0; i < writers.size(); ++i)
                         for (std::size_t j = i + 1; j < writers.size(); ++j)
                         {
-                            const auto [ua, ma] = writers[i];
-                            const auto [ub, mb] = writers[j];
-                            if (!Together(m_units[ua], m_units[ub])) continue;
-                            const Mapping &a = m_units[ua].maps[ma], &b = m_units[ub].maps[mb];
-                            Pair &p = pairs[{ua, ub}];
-                            if (Lower(a.source) == Lower(b.source))
-                                p.duplicates.push_back(a.dest);
-                            else if (a.priority == b.priority)
-                                p.sameTarget.push_back(a.dest);
+                            if (!Together(m_units[writers[i].unit], m_units[writers[j].unit])) continue;
+                            const Mapping &a = mapOf(writers[i]), &b = mapOf(writers[j]);
+                            const bool same = Key(a.source) == Key(b.source);
+                            if (!same && a.priority != b.priority) continue;
+                            if (!same && sizeOf(a) == sizeOf(b)) compare.insert({a.source, b.source});
+                            clashes[dest].push_back({writers[i], writers[j]});
                         }
-                for (const auto &[key, p] : pairs)
+                std::map<std::string, std::string> hashes;
+                if (m_hasher && !compare.empty()) hashes = m_hasher(std::vector<std::string>(compare.begin(), compare.end()));
+                const auto identical = [&](const Mapping &a, const Mapping &b) {
+                    if (Key(a.source) == Key(b.source)) return true;
+                    if (sizeOf(a) != sizeOf(b)) return false;
+                    const auto x = hashes.find(a.source), y = hashes.find(b.source);
+                    return x != hashes.end() && y != hashes.end() && x->second == y->second;
+                };
+
+                // one finding per set of units that meet, however many files and pairs it has
+                std::map<std::vector<std::size_t>, std::vector<std::string>> overwrites, duplicates;
+                for (const auto &[dest, list] : clashes)
                 {
-                    const Unit &a = m_units[key.first], &b = m_units[key.second];
-                    const std::string who = key.first == key.second ? Cap(a.label) + " installs" : Cap(a.label) + " and " + b.label + " both install";
-                    if (!p.sameTarget.empty())
-                        Add(Severity::Warning, "FOMOD105", b.where, "",
-                            who + " " + std::to_string(p.sameTarget.size()) + " file(s) to the same place with the same priority (" +
-                                List(p.sameTarget, 3) +
-                                "): which one ends up installed depends only on how their source paths sort. If one is meant to "
-                                "replace the other, give it a higher \"priority\"; if they're alternatives, put them in one "
-                                "SelectExactlyOne group.");
-                    if (!p.duplicates.empty())
-                        Add(Severity::Info, "FOMOD124", b.where, "",
-                            who + " the same " + std::to_string(p.duplicates.size()) + " file(s) to the same place (" + List(p.duplicates, 3) + ").");
+                    std::set<std::size_t> differ, agree;
+                    for (const Clash &c : list)
+                    {
+                        auto &set = identical(mapOf(c.a), mapOf(c.b)) ? agree : differ;
+                        set.insert({c.a.unit, c.b.unit});
+                    }
+                    const std::string shown = mapOf(list.front().a).dest;
+                    if (!differ.empty()) overwrites[{differ.begin(), differ.end()}].push_back(shown);
+                    if (!agree.empty()) duplicates[{agree.begin(), agree.end()}].push_back(shown);
                 }
+                for (const auto &[units, dests] : overwrites)
+                    Add(Severity::Warning, "FOMOD105", m_units[units.back()].where, "",
+                        Both(units) + " " + std::to_string(dests.size()) + " file(s) to the same place with the same priority (" + List(dests, 3) +
+                            "): which one ends up installed depends only on how their source paths sort. If one is meant to "
+                            "replace the other, give it a higher \"priority\"; if they're alternatives, put them in one "
+                            "SelectExactlyOne group.");
+                for (const auto &[units, dests] : duplicates)
+                    Add(Severity::Info, "FOMOD124", m_units[units.back()].where, "",
+                        Both(units) + " the same " + std::to_string(dests.size()) + " file(s) to the same place (" + List(dests, 3) + ").");
             }
 
             // ---- where files go --------------------------------------------------------------------------
@@ -1029,8 +1164,8 @@ namespace fomod::analysis
         };
     }
 
-    std::vector<Finding> Analyze(const project::json &project, const std::vector<ModFile> &files)
+    std::vector<Finding> Analyze(const project::json &project, const std::vector<ModFile> &files, const ContentHasher &hasher)
     {
-        return Analyzer(project, files).Run();
+        return Analyzer(project, files, hasher).Run();
     }
 }

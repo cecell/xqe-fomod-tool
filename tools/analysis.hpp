@@ -11,6 +11,8 @@
 #include "validator.hpp"
 
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -31,6 +33,10 @@ namespace fomod::analysis
         std::string message;
     };
 
+    // Gives a hash of the contents of each of these files (paths as in ModFile). Files it can't read
+    // are left out. Only asked about files that would be overwritten by another of the same size.
+    using ContentHasher = std::function<std::map<std::string, std::string>(const std::vector<std::string> &paths)>;
+
     // The project must have passed project::Check.
-    std::vector<Finding> Analyze(const project::json &project, const std::vector<ModFile> &files);
+    std::vector<Finding> Analyze(const project::json &project, const std::vector<ModFile> &files, const ContentHasher &hasher = {});
 }

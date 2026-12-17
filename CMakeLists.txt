@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 # Dependencies come from vcpkg (manifest mode, vcpkg.json). Triplets:
-#   Windows: x64-windows-static (static CRT, the DLL has no runtime dependencies)
+#   Windows: x64-windows-static-v143 (static CRT, the DLL has no runtime dependencies)
 #   Linux:   x64-linux (static libraries linked into the shared object)
 # The single version number for releases (.github/workflows/release.yml checks the tag against it).
 # The release version: the tag must be v<this> (release.yml checks it).
