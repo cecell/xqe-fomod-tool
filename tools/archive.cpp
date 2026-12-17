@@ -104,12 +104,12 @@ namespace fomod::tools
                 const auto rel = std::filesystem::relative(it->path(), path, ec);
                 ArchiveEntry entry;
                 entry.isDirectory = it->is_directory();
-                entry.name = NormalizeName(FromPath(rel.generic_string()), entry.isDirectory);
+                entry.name = NormalizeName(FromPath(rel), entry.isDirectory);
                 if (!entry.isDirectory) entry.size = static_cast<std::uint64_t>(it->file_size(ec));
                 if (!entry.isDirectory && (!wanted || wanted(entry.name)))
                 {
                     auto data = ReadFile(it->path());
-                    if (!data) throw std::runtime_error("cannot read " + it->path().string());
+                    if (!data) throw std::runtime_error("cannot read " + Utf16ToUtf8(FromPath(it->path())));
                     entry.data = std::move(*data);
                 }
                 result.m_entries.push_back(std::move(entry));
@@ -164,7 +164,7 @@ namespace fomod::tools
             for (auto it = std::filesystem::recursive_directory_iterator(path, ec); it != std::filesystem::recursive_directory_iterator(); ++it)
             {
                 if (it->is_directory()) continue;
-                const ustr name = NormalizeName(FromPath(std::filesystem::relative(it->path(), path, ec).generic_string()), false);
+                const ustr name = NormalizeName(FromPath(std::filesystem::relative(it->path(), path, ec)), false);
                 if (!wanted(name)) continue;
                 std::ifstream in(it->path(), std::ios::binary);
                 if (!in) continue;

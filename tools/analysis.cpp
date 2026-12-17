@@ -1,6 +1,6 @@
 #include "analysis.hpp"
 
-#include "text.hpp"
+#include "strings.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -13,68 +13,7 @@ namespace fomod::analysis
     namespace
     {
         using json = project::json;
-
-        // ---- strings and paths ----------------------------------------------------------------
-        std::string Lower(const std::string &s)
-        {
-            return Utf16ToUtf8(ToLowerInvariant(Utf8ToUtf16(s)));
-        }
-
-        // '/' separators, no "./" or leading '/', no doubled or trailing separators.
-        std::string Slashes(std::string s)
-        {
-            std::replace(s.begin(), s.end(), '\\', '/');
-            std::string out;
-            for (char c : s)
-                if (!(c == '/' && (out.empty() || out.back() == '/'))) out += c;
-            while (out.size() >= 2 && out.compare(0, 2, "./") == 0) out.erase(0, 2);
-            while (!out.empty() && out.back() == '/') out.pop_back();
-            return out;
-        }
-
-        std::string Key(const std::string &s) { return Lower(Slashes(s)); }
-
-        std::string FileName(const std::string &path)
-        {
-            const auto p = path.find_last_of('/');
-            return p == std::string::npos ? path : path.substr(p + 1);
-        }
-
-        std::string DirOf(const std::string &path)
-        {
-            const auto p = path.find_last_of('/');
-            return p == std::string::npos ? std::string() : path.substr(0, p);
-        }
-
-        std::string Ext(const std::string &path)
-        {
-            const std::string name = FileName(path);
-            const auto p = name.find_last_of('.');
-            return p == std::string::npos ? std::string() : Lower(name.substr(p + 1));
-        }
-
-        bool StartsWith(const std::string &s, const std::string &prefix)
-        {
-            return s.size() >= prefix.size() && s.compare(0, prefix.size(), prefix) == 0;
-        }
-
-        std::string Quote(const std::string &s) { return "\"" + s + "\""; }
-
-        std::string Files(std::size_t n) { return std::to_string(n) + (n == 1 ? " file" : " files"); }
-
-        std::string Cap(std::string s)
-        {
-            if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 'a' + 'A');
-            return s;
-        }
-
-        std::string List(const std::vector<std::string> &items, std::size_t max = 6)
-        {
-            std::string out;
-            for (std::size_t i = 0; i < items.size() && i < max; ++i) out += (i ? ", " : "") + items[i];
-            if (items.size() > max) out += " and " + std::to_string(items.size() - max) + " more";
-            return out;
-        }
+        using namespace strings;
 
         const std::set<std::string> kPluginExts{"esp", "esm", "esl"};
         const std::set<std::string> kArchiveExts{"bsa", "ba2"};
@@ -197,6 +136,23 @@ namespace fomod::analysis
                                     m_flagSets[f["name"].get<std::string>()][f["value"].get<std::string>()].push_back(m_stepPos[s]);
             }
 
+            // A destination without "." parts: "." and "./meshes" are Data itself and its meshes.
+            static std::string UnderData(const std::string &dest)
+            {
+                std::string out, part;
+                for (char c : Slashes(dest) + "/")
+                {
+                    if (c != '/')
+                    {
+                        part += c;
+                        continue;
+                    }
+                    if (part != "." && !part.empty()) out += (out.empty() ? "" : "/") + part;
+                    part.clear();
+                }
+                return out;
+            }
+
             // ---- units -----------------------------------------------------------------------------
             void Resolve(const json &item, const std::string &where, long long offset, std::vector<Mapping> &out)
             {
@@ -217,11 +173,14 @@ namespace fomod::analysis
                                 "file name too (" + Quote(Slashes(rawDest) + "/" + FileName(source)) + ").");
                         return;
                     }
-                    const std::string dest = rawDest.empty() ? FileName(source) : Slashes(rawDest);
+                    const std::string dest = rawDest.empty() ? FileName(source) : UnderData(rawDest);
                     out.push_back(Mapping{m_files[it->second].path, dest, Lower(dest), priority + offset, where});
                     return;
                 }
-                const std::string base = Slashes(rawDest);
+                if (source.empty())
+                    Add(Severity::Warning, "FOMOD130", where, "",
+                        "It installs the whole mod folder (an empty \"folder\"). With fomod/ at the top of the archive the installer then leaves the first letter out of every path. Name each folder instead.");
+                const std::string base = UnderData(rawDest);
                 const std::string prefix = Lower(source).empty() ? std::string() : Lower(source) + "/";
                 for (auto it = m_byKey.lower_bound(prefix); it != m_byKey.end() && StartsWith(it->first, prefix); ++it)
                 {
@@ -578,9 +537,25 @@ namespace fomod::analysis
             static bool LooksLikeNone(const std::string &name)
             {
                 const std::string n = Lower(name);
-                for (const char *w : {"none", "no ", "nothing", "skip", "vanilla", "default", "disable", "don't", "do not", "without"})
+                if (std::none_of(n.begin(), n.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || static_cast<unsigned char>(c) >= 0x80; }))
+                    return true; // "-------": a separator
+                for (const char *w : {"none", "no ", "nothing", "skip", "vanilla", "default", "disable", "don't", "do not", "without", "i don't", "i do not", "neither"})
                     if (StartsWith(n, w) || n == std::string(w)) return true;
                 return false;
+            }
+
+            // Does exactly one option of the group do nothing, next to others that do something?
+            static bool OnlyNoChange(const json &group, const std::set<std::string> &testedFlags)
+            {
+                std::size_t idle = 0;
+                for (const json &o : group["options"])
+                {
+                    bool acts = o.contains("files") && !o["files"].empty();
+                    if (o.contains("flags"))
+                        for (const json &f : o["flags"]) acts = acts || testedFlags.count(f["name"].get<std::string>());
+                    idle += !acts;
+                }
+                return idle == 1 && group["options"].size() > 1;
             }
 
             // A notice or a changelog: nothing in the group installs or sets anything, and there is
@@ -643,8 +618,10 @@ namespace fomod::analysis
                     {
                         const bool radio = u.groupType == "SelectExactlyOne" || u.groupType == "SelectAtMostOne";
                         const std::string why = anyFlag ? "It installs no files and its flags are never tested" : "It installs no files and sets no flags";
-                        if (radio && LooksLikeNone(o["name"].get<std::string>()))
+                        if (LooksLikeNone(o["name"].get<std::string>()))
                             Add(Severity::Info, "FOMOD106", u.where, u.label, why + "; fine if it's the \"none of these\" choice.");
+                        else if (radio && OnlyNoChange(Steps()[u.step]["groups"][u.group], testedFlags))
+                            Add(Severity::Info, "FOMOD106", u.where, u.label, why + "; fine if it's the choice that leaves things as they are.");
                         else if (!anyFlag && OnlyInforms(Steps()[u.step]["groups"][u.group]))
                             Add(Severity::Info, "FOMOD106", u.where, u.label, why + "; fine if the group is only there to be read.");
                         else
@@ -837,6 +814,10 @@ namespace fomod::analysis
                 };
                 if (kPluginExts.count(ext) || kArchiveExts.count(ext))
                     return dir.empty() ? "" : "the Data folder itself (plugins and archives load only from there)";
+                // what other tools keep in their own folders is theirs (BodySlide's shape data is .nif files)
+                static const std::set<std::string> kToolFolders{"calientetools", "tools", "skse", "f4se", "nvse", "nemesis_engine", "pandora_engine", "dyndolod",
+                                                                "netscriptframework", "mcm", "docs", "effigy", "prismaui", "lightplacer", "pbrnifpatcher"};
+                if (ext != "dll" && kToolFolders.count(destKey.substr(0, destKey.find('/')))) return "";
                 if (ext == "dds") return under({"textures", "interface"}) ? "" : "textures/";
                 if (ext == "nif" || ext == "kf" || ext == "hkx" || ext == "tri") return under({"meshes"}) ? "" : "meshes/";
                 if (ext == "fuz" || ext == "lip") return under({"sound"}) ? "" : "sound/voice/<plugin>/<voice type>/";
@@ -908,7 +889,7 @@ namespace fomod::analysis
                         }
                         else if (Ext(m.destKey) == "psc" && StartsWith(m.destKey, "scripts/source/"))
                             legacy.push_back(m.dest);
-                        if (StartsWith(m.destKey, "sound/voice/"))
+                        if (StartsWith(m.destKey, "sound/voice/") && !Junk(m.destKey))
                         {
                             const std::string rest = m.destKey.substr(12);
                             const std::string pluginDir = rest.substr(0, rest.find('/'));
@@ -970,6 +951,17 @@ namespace fomod::analysis
             }
 
             // ---- BSAs and their plugins ------------------------------------------------------------------
+            // Is this option's group one where the user must choose, and every choice is one of `units`?
+            bool EveryChoiceInstalls(const std::vector<std::size_t> &units, std::size_t option) const
+            {
+                const Unit &o = m_units[option];
+                if (o.kind != Unit::Kind::Option || (o.groupType != "SelectExactlyOne" && o.groupType != "SelectAtLeastOne") || !o.facts.empty()) return false;
+                std::set<int> choices;
+                for (std::size_t u : units)
+                    if (m_units[u].kind == Unit::Kind::Option && m_units[u].step == o.step && m_units[u].group == o.group) choices.insert(m_units[u].option);
+                return choices.size() == Steps()[o.step]["groups"][o.group]["options"].size();
+            }
+
             void CheckBsas()
             {
                 std::map<std::string, std::vector<std::size_t>> plugins; // base name -> units installing it
@@ -997,7 +989,7 @@ namespace fomod::analysis
                             if (it == plugins.end()) continue;
                             installed = true;
                             for (std::size_t pu : it->second)
-                                together = together || pu == u || m_units[pu].kind == Unit::Kind::Required;
+                                together = together || pu == u || m_units[pu].kind == Unit::Kind::Required || EveryChoiceInstalls(it->second, pu);
                         }
                         const std::string expected = owners.back() + ".esp/.esm/.esl";
                         if (!installed)
@@ -1028,6 +1020,7 @@ namespace fomod::analysis
             static bool Junk(const std::string &key)
             {
                 const std::string name = FileName(key);
+                if (name == "meta.ini") return true; // Mod Organizer's notes about a mod
                 if (name == "thumbs.db" || name == "desktop.ini" || name == ".ds_store" || StartsWith(name, "._")) return true;
                 for (const char *e : {"bak", "tmp", "orig", "old"})
                     if (Ext(key) == e) return true;

@@ -6,7 +6,11 @@
 #      them (project errors included) must match the reference.
 #   2. The example in `fomod-tool help` must be tests/projects/example/fomod/fomod.json, so the
 #      help never shows a project that doesn't build.
-#   3. `fomod-tool new` gives a project that builds, and `fomod-tool schema` is valid JSON.
+#   3. `fomod-tool new --infer` on every mod in tests/infer, with the masters in its masters.json
+#      and, when there is one, its answers.json, must give the project and questions in
+#      tests/reference/infer.txt, and that project must build with --strict. Answering the questions
+#      at the prompt must give the same project as answering them on the command line.
+#   4. `fomod-tool new` gives a project that builds, and `fomod-tool schema` is valid JSON.
 #
 #   pwsh scripts/check-projects.ps1 [-Tool <fomod-tool>] [-Update]
 #
@@ -64,19 +68,55 @@ try {
     catch { Write-Host "FAIL fomod-tool schema isn't valid JSON: $_"; $failures++ }
 } finally { Pop-Location }
 
-$text = ($lines -join "`n") + "`n"
-if ($Update) {
-    [IO.File]::WriteAllText($reference, $text)
-    Write-Host "wrote $reference"
-} elseif (-not (Test-Path $reference)) {
-    Write-Host "FAIL no reference: run with -Update"
-    $failures++
-} elseif ([IO.File]::ReadAllText($reference) -cne $text) {
-    $actual = Join-Path ([IO.Path]::GetTempPath()) 'projects.actual.txt'
-    [IO.File]::WriteAllText($actual, $text)
-    Write-Host "FAIL the build reports differ from tests/reference/projects.txt (this run: $actual)"
-    git --no-pager diff --no-index -- $reference $actual | Select-Object -First 60 | ForEach-Object { Write-Host "  $_" }
-    $failures++
+# new --infer
+$inferred = [System.Collections.Generic.List[string]]::new()
+Push-Location $root
+try {
+    foreach ($dir in Get-ChildItem tests/infer -Directory | Sort-Object { $_.Name } -Culture ([cultureinfo]::InvariantCulture)) {
+        $case = "tests/infer/$($dir.Name)"
+        $common = @('new', "$case/mod", '--infer', '--dry-run', '--masters', "$case/masters.json")
+        $runs = @(, @('guesses', @()))
+        if (Test-Path "$case/answers.json") { $runs += , @('answers.json', @('--answers', "$case/answers.json")) }
+        foreach ($run in $runs) {
+            $inferred.Add("## $($dir.Name) ($($run[0]))")
+            $more = $run[1]
+            $output = & $Tool @common @more --json --all 2>&1
+            if ($LASTEXITCODE -ne 0) { Write-Host "FAIL new --infer $case exits with $LASTEXITCODE"; $failures++; $output | ForEach-Object { Write-Host "  $_" }; continue }
+            foreach ($l in $output) { $inferred.Add(([string]$l).Replace('\\', '/')) }
+            $project = [IO.Path]::GetTempFileName()
+            try {
+                [IO.File]::WriteAllText($project, ((($output -join "`n") | ConvertFrom-Json -AsHashtable).project | ConvertTo-Json -Depth 50))
+                $built = & $Tool build $project --mod "$case/mod" --dry-run --strict --no-lint 2>&1
+                if ($LASTEXITCODE -ne 0) { Write-Host "FAIL the project inferred for $case doesn't build cleanly"; $failures++; $built | ForEach-Object { Write-Host "  $_" } }
+            } finally { Remove-Item $project }
+        }
+        if (Test-Path "$case/prompt.txt") {
+            # the same answers typed at the prompt; the project is the JSON before the summary
+            $asked = Get-Content "$case/prompt.txt" | & $Tool @common --ask 2>$null
+            $told = & $Tool @common --answers "$case/answers.json" 2>$null
+            $start = [array]::IndexOf([string[]]$asked, '{')
+            $typed = if ($start -ge 0) { $asked[$start..($asked.Count - 1)] -join "`n" } else { '' }
+            if ($typed -cne ($told -join "`n")) { Write-Host "FAIL ${case}: answering at the prompt gives another project"; $failures++ }
+        }
+    }
+} finally { Pop-Location }
+
+foreach ($part in @(, @($reference, $lines)) + @(, @((Join-Path $root 'tests/reference/infer.txt'), $inferred))) {
+    $file = $part[0]
+    $text = ($part[1] -join "`n") + "`n"
+    if ($Update) {
+        [IO.File]::WriteAllText($file, $text)
+        Write-Host "wrote $file"
+    } elseif (-not (Test-Path $file)) {
+        Write-Host "FAIL no reference ${file}: run with -Update"
+        $failures++
+    } elseif ([IO.File]::ReadAllText($file) -cne $text) {
+        $actual = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetFileNameWithoutExtension($file) + '.actual.txt')
+        [IO.File]::WriteAllText($actual, $text)
+        Write-Host "FAIL the results differ from $file (this run: $actual)"
+        git --no-pager diff --no-index -- $file $actual | Select-Object -First 60 | ForEach-Object { Write-Host "  $_" }
+        $failures++
+    }
 }
 if ($failures) { exit 1 }
 Write-Host 'projects: match'
