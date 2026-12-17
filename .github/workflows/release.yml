@@ -97,7 +97,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-windows-${{ needs.version.outputs.baseline }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-windows-${{ needs.version.outputs.baseline }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*') }}
 
       - name: Build and test
         shell: cmd

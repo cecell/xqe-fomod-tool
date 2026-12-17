@@ -24,7 +24,7 @@ if (-not $OutDir) { $OutDir = Join-Path $root 'dist' }
 if ($Platform -eq 'windows') {
     $binaries = 'ModInstaller.Native.dll', 'ModInstaller.Native.lib', 'fomod-tool.exe'
     $loose = 'ModInstaller.Native.dll', 'fomod-tool.exe'
-    $triplet = 'x64-windows-static'
+    $triplet = 'x64-windows-static-v143'
 } else {
     $binaries = 'ModInstaller.Native.so', 'fomod-tool'
     $loose = $binaries

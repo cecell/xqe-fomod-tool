@@ -9,7 +9,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace fomod::tools
@@ -40,6 +42,10 @@ namespace fomod::tools
     private:
         std::vector<ArchiveEntry> m_entries;
     };
+
+    // Hashes the contents of the files `wanted` accepts (by normalized name), without keeping them
+    // in memory. Throws like ModArchive::Open.
+    std::map<ustr, std::string> HashFiles(const std::filesystem::path &path, const std::function<bool(uview name)> &wanted);
 
     std::filesystem::path ToPath(uview p);
     ustr FromPath(const std::filesystem::path &p);

@@ -232,12 +232,18 @@ namespace
 
     // ---- check: validate + analysis, shown the same way by check and build ---------------------
     // The mod's files relative to the folder that holds fomod/ (the script's path prefix).
-    std::vector<analysis::ModFile> ModFiles(const tools::ModArchive &archive, const ValidationReport &report)
+    ustr ModPrefix(const ValidationReport &report)
     {
         ustr prefix;
         if (report.scriptPath)
             prefix = path::GetDirectoryName(path::GetDirectoryName(nstr(*report.scriptPath))).value_or(ustr());
         if (!prefix.empty()) prefix += path::DirectorySeparatorChar;
+        return prefix;
+    }
+
+    std::vector<analysis::ModFile> ModFiles(const tools::ModArchive &archive, const ValidationReport &report)
+    {
+        const ustr prefix = ModPrefix(report);
         std::vector<analysis::ModFile> files;
         for (const auto &e : archive.Entries())
         {
@@ -246,6 +252,18 @@ namespace
             files.push_back(analysis::ModFile{Utf16ToUtf8(rel), e.size});
         }
         return files;
+    }
+
+    // Reads the files the analysis has to compare, from the mod's folder or archive.
+    analysis::ContentHasher Hasher(const fs::path &mod, const ValidationReport &report)
+    {
+        return [mod, prefix = ModPrefix(report)](const std::vector<std::string> &paths) {
+            std::map<ustr, std::string> names; // as the archive lists them -> as the analysis does
+            for (const auto &p : paths) names[prefix + Replace(Utf8ToUtf16(p), u'/', path::DirectorySeparatorChar)] = p;
+            std::map<std::string, std::string> out;
+            for (const auto &[name, hash] : tools::HashFiles(mod, [&](uview n) { return names.count(ustr(n)) != 0; })) out[names[name]] = hash;
+            return out;
+        };
     }
 
     struct CheckReport
@@ -552,7 +570,7 @@ namespace
             if (const auto *e = archive.Find(name)) return e->data;
             return std::nullopt;
         }, options);
-        check.findings = analysis::Analyze(p, ModFiles(archive, check.validation));
+        check.findings = analysis::Analyze(p, ModFiles(archive, check.validation), Hasher(mod, check.validation));
         check.projectLabel = Display(projectFile);
         report(!dryRun, files, &check);
         return exitCode;
@@ -648,7 +666,12 @@ namespace
             try
             {
                 std::vector<project::Note> notes;
-                if (bytes) p = project::Export(ByteToString(*bytes), std::nullopt, notes);
+                std::optional<ustr> info;
+                for (const auto &e : archive.Entries())
+                    if (!e.isDirectory && EqualsIgnoreCase(path::GetDirectoryName(nstr(e.name)).value_or(ustr()), scriptDir) &&
+                        EqualsIgnoreCase(path::GetFileName(uview(e.name)), u"info.xml"))
+                        info = ByteToString(e.data);
+                if (bytes) p = project::Export(ByteToString(*bytes), info, notes);
                 if (!p.is_null() && !project::Check(p).empty()) p = nullptr;
             }
             catch (const std::exception &)
@@ -659,7 +682,7 @@ namespace
         }
         if (!p.is_null())
         {
-            const auto findings = analysis::Analyze(p, ModFiles(archive, report.validation));
+            const auto findings = analysis::Analyze(p, ModFiles(archive, report.validation), Hasher(mod, report.validation));
             report.findings.insert(report.findings.end(), findings.begin(), findings.end());
         }
         return PrintCheck(report, Display(t), all, strict, asJson, nullptr);
