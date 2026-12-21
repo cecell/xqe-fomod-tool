@@ -214,6 +214,7 @@ R"HELP(GOOD PRACTICE (check warns about the first three)
      A patch crashes the game when one of its masters is missing: test all of them, except
      those another tested plugin already needs itself.
   3. Every file in the mod should be installed by something, except readmes and images.
+     That goes for game files inside fomod/ too: nothing there installs by itself.
   4. A folder item installs the folder's contents into its destination. When an option
      folder is laid out like Data ("10 Textures 2K/textures/..."), use {"folder": "10 Textures
      2K", "destination": ""}. When the folder holds only part of the path (a "Sound" folder),

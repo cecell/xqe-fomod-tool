@@ -476,7 +476,7 @@ namespace
         std::vector<std::string> notes;
         std::vector<fs::path> plugins;
         for (const auto &f : files)
-            if (const std::string ext = strings::Ext(f.path); (ext == "esp" || ext == "esm" || ext == "esl") && !strings::StartsWith(strings::Key(f.path), "fomod/"))
+            if (const std::string ext = strings::Ext(f.path); ext == "esp" || ext == "esm" || ext == "esl")
                 plugins.push_back(fs::u8path(f.path));
         if (!options.masters.empty())
         {

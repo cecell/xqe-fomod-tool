@@ -1,3 +1,318 @@
+## in-fomod (guesses)
+{
+  "written": false,
+  "file": "tests/infer/in-fomod/mod/fomod/fomod.json",
+  "notes": [],
+  "questions": [
+    {
+      "id": "always",
+      "text": "Which of these are always installed? The others become choices.",
+      "choices": [
+        "fomod/00 Core (3 files)"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": false
+    },
+    {
+      "id": "when:fomod/Audio/Rain",
+      "text": "Which mods is \"Rain\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Rain.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "when:fomod/Audio/Snow",
+      "text": "Which mods is \"Snow\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Snow.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    },
+    {
+      "id": "choose:fomod/Looks/2K",
+      "text": "\"2K\", \"4K\" install the same files, so at most one of them can be used. Does the user have to choose one?",
+      "choices": [
+        "Yes, exactly one",
+        "No, one or none"
+      ],
+      "many": false,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    }
+  ],
+  "project": {
+    "format": 1,
+    "info": {
+      "name": "mod",
+      "author": "",
+      "version": "1.0",
+      "description": ""
+    },
+    "module": {
+      "name": "mod"
+    },
+    "requiredFiles": [
+      {
+        "folder": "fomod/00 Core",
+        "destination": ""
+      }
+    ],
+    "steps": [
+      {
+        "name": "Options",
+        "groups": [
+          {
+            "name": "Texture size",
+            "type": "SelectExactlyOne",
+            "options": [
+              {
+                "name": "2K",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "fomod/Looks/2K",
+                    "destination": ""
+                  }
+                ]
+              },
+              {
+                "name": "4K",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "fomod/Looks/4K",
+                    "destination": ""
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Patches",
+        "groups": [
+          {
+            "name": "Patches",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Rain",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Rain.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Rain.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "folder": "fomod/Audio/Rain",
+                    "destination": ""
+                  }
+                ]
+              },
+              {
+                "name": "Snow",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Snow.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Snow.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "folder": "fomod/Audio/Snow",
+                    "destination": ""
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+## in-fomod-extra (guesses)
+{
+  "written": false,
+  "file": "tests/infer/in-fomod-extra/mod/fomod/fomod.json",
+  "notes": [
+    "not installed, because it isn't clear where in Data they go: fomod/textures/"
+  ],
+  "questions": [
+    {
+      "id": "always",
+      "text": "Which of these are always installed? The others become choices.",
+      "choices": [
+        "the files directly in the mod folder (2 files)",
+        "fomod/No Limits (1 file)"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    }
+  ],
+  "project": {
+    "format": 1,
+    "info": {
+      "name": "mod",
+      "author": "",
+      "version": "1.0",
+      "description": ""
+    },
+    "module": {
+      "name": "mod"
+    },
+    "requiredFiles": [
+      {
+        "file": "Portal.esp",
+        "destination": "Portal.esp"
+      },
+      {
+        "folder": "textures",
+        "destination": "textures"
+      }
+    ],
+    "steps": [
+      {
+        "name": "Options",
+        "groups": [
+          {
+            "name": "Options",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "No Limits",
+                "description": "",
+                "files": [
+                  {
+                    "folder": "fomod/No Limits",
+                    "destination": "",
+                    "priority": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+## in-fomod-loose (guesses)
+{
+  "written": false,
+  "file": "tests/infer/in-fomod-loose/mod/fomod/fomod.json",
+  "notes": [],
+  "questions": [
+    {
+      "id": "when:fomod/Fog",
+      "text": "Which mods is \"Fog\" for? It is selected at the start when all of them are active, and can always be chosen.",
+      "choices": [
+        "Fog.esp"
+      ],
+      "many": true,
+      "answer": [
+        1
+      ],
+      "answered": false,
+      "sure": true
+    }
+  ],
+  "project": {
+    "format": 1,
+    "info": {
+      "name": "mod",
+      "author": "",
+      "version": "1.0",
+      "description": ""
+    },
+    "module": {
+      "name": "mod"
+    },
+    "requiredFiles": [
+      {
+        "file": "fomod/Lamp.esp",
+        "destination": "Lamp.esp"
+      },
+      {
+        "folder": "fomod/meshes",
+        "destination": "meshes"
+      }
+    ],
+    "steps": [
+      {
+        "name": "Patches",
+        "groups": [
+          {
+            "name": "Patches",
+            "type": "SelectAny",
+            "options": [
+              {
+                "name": "Fog",
+                "type": {
+                  "default": "Optional",
+                  "patterns": [
+                    {
+                      "when": {
+                        "plugin": "Fog.esp",
+                        "state": "Active"
+                      },
+                      "type": "Recommended"
+                    }
+                  ]
+                },
+                "description": "For use with Fog.esp. Selected for you when it is active.",
+                "files": [
+                  {
+                    "folder": "fomod/Fog",
+                    "destination": ""
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
 ## loose-textures (guesses)
 {
   "written": false,

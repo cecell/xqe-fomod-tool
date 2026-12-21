@@ -8,8 +8,9 @@
 #      help never shows a project that doesn't build.
 #   3. `fomod-tool new --infer` on every mod in tests/infer, with the masters in its masters.json
 #      and, when there is one, its answers.json, must give the project and questions in
-#      tests/reference/infer.txt, and that project must build with --strict. Answering the questions
-#      at the prompt must give the same project as answering them on the command line.
+#      tests/reference/infer.txt, and that project must build, with --strict unless some files
+#      couldn't be placed. Answering the questions at the prompt must give the same project as
+#      answering them on the command line.
 #   4. `fomod-tool new` gives a project that builds, and `fomod-tool schema` is valid JSON.
 #
 #   pwsh scripts/check-projects.ps1 [-Tool <fomod-tool>] [-Update]
@@ -85,8 +86,11 @@ try {
             foreach ($l in $output) { $inferred.Add(([string]$l).Replace('\\', '/')) }
             $project = [IO.Path]::GetTempFileName()
             try {
-                [IO.File]::WriteAllText($project, ((($output -join "`n") | ConvertFrom-Json -AsHashtable).project | ConvertTo-Json -Depth 50))
-                $built = & $Tool build $project --mod "$case/mod" --dry-run --strict --no-lint 2>&1
+                $result = ($output -join "`n") | ConvertFrom-Json -AsHashtable
+                [IO.File]::WriteAllText($project, ($result.project | ConvertTo-Json -Depth 50))
+                # files it says it couldn't place are a warning when the project is built (FOMOD101)
+                $strict = @($result.notes) -match '^not installed' ? @() : @('--strict')
+                $built = & $Tool build $project --mod "$case/mod" --dry-run @strict --no-lint 2>&1
                 if ($LASTEXITCODE -ne 0) { Write-Host "FAIL the project inferred for $case doesn't build cleanly"; $failures++; $built | ForEach-Object { Write-Host "  $_" } }
             } finally { Remove-Item $project }
         }
