@@ -1,7 +1,7 @@
 // fomod-tool: create and edit FOMODs through a JSON project file, validate a FOMOD, lint /
 // pretty-print its XML. `fomod-tool help` (tools/project_text.cpp) is the full reference.
 //
-//   fomod-tool new <mod folder> [--name <text>] [--force]
+//   fomod-tool new <mod folder> [--infer [--ask] ...] [--name <text>] [--force]
 //   fomod-tool export-json <archive|mod folder|ModuleConfig.xml> [--write | --out <file>] [--force]
 //   fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json] [--all] [--strict] [--no-lint] [--stop-patterns <file>]
 //   fomod-tool check <mod folder|archive|fomod.json> [--json] [--all] [--strict] [--no-lint] [--stop-patterns <file>]
@@ -13,6 +13,9 @@
 // Exit code: 0 = no errors (with --strict: no errors or warnings), 1 = problems found,
 // 2 = usage or I/O error.
 #include "analysis.hpp"
+#include "infer.hpp"
+#include "plugins.hpp"
+#include "strings.hpp"
 #include "archive.hpp"
 #include "delegates.hpp"
 #include "dotnet.hpp"
@@ -22,9 +25,12 @@
 #include "validator.hpp"
 #include "xmlscript.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <set>
 #include <string>
 
 #ifdef _WIN32
@@ -58,6 +64,7 @@ namespace
     {
         std::cerr << "usage:\n"
                      "  fomod-tool new <mod folder> [--name <text>] [--force]\n"
+                     "  fomod-tool new <mod folder> --infer [--ask] [--answer <question>=<numbers>]... [--answers <file>] [--data <folder>]... [--skqe <file>] [--masters <file>] [--dry-run] [--json] [--all] [--name <text>] [--force]\n"
                      "  fomod-tool export-json <archive|mod folder|ModuleConfig.xml> [--write | --out <file>] [--force]\n"
                      "  fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json] [--all] [--strict] [--no-lint] [--stop-patterns <file>]\n"
                      "  fomod-tool check <mod folder|archive|fomod.json> [--json] [--all] [--strict] [--no-lint] [--stop-patterns <file>]\n"
@@ -336,18 +343,325 @@ namespace
         return errors || (strict && warnings) ? 1 : 0;
     }
 
+    // ---- new --infer ---------------------------------------------------------------------------
+    struct InferOptions
+    {
+        bool on = false, ask = false, dryRun = false, json = false, all = false;
+        std::vector<std::string> data; // folders with other mods' plugins
+        std::string skqe;
+        std::string masters; // a file that says them, instead of skqe
+        infer::Answers answers;
+    };
+
+    // "1,3" -> {0, 2}; "none" and "" -> {}.
+    std::optional<std::vector<int>> ParseNumbers(const std::string &text)
+    {
+        std::vector<int> out;
+        std::string token;
+        const std::string t = strings::Lower(text) + ",";
+        for (char c : t)
+        {
+            if (c != ',' && c != ' ')
+            {
+                token += c;
+                continue;
+            }
+            if (token.empty() || token == "none") { token.clear(); continue; }
+            if (token.size() > 6 || token.find_first_not_of("0123456789") != std::string::npos) return std::nullopt;
+            const int n = std::stoi(token);
+            if (n < 1) return std::nullopt;
+            out.push_back(n - 1);
+            token.clear();
+        }
+        return out;
+    }
+
+    // An answer file: {"<question>": [numbers] or number, ...}. Returns what's wrong with it, if anything.
+    std::optional<std::string> ReadAnswers(const std::string &file, infer::Answers &answers)
+    {
+        const auto bytes = tools::ReadFile(fs::u8path(file));
+        if (!bytes) return "cannot read " + file;
+        const json j = json::parse(bytes->begin(), bytes->end(), nullptr, false, true);
+        if (!j.is_object()) return file + " must be a JSON object: {\"<question>\": [numbers], ...}";
+        for (const auto &[id, value] : j.items())
+        {
+            const json list = value.is_array() ? value : json::array({value});
+            std::vector<int> numbers;
+            for (const json &n : list)
+            {
+                if (!n.is_number_integer() || n.get<long long>() < 1 || n.get<long long>() > 1000000)
+                    return file + ": " + id + ": answers are the numbers of choices, from 1";
+                numbers.push_back(static_cast<int>(n.get<long long>()) - 1);
+            }
+            answers[id] = numbers;
+        }
+        return std::nullopt;
+    }
+
+    // Masters from a file instead of from skqe: {"<plugin>": ["Skyrim.esm", ...], ...}. A plugin is named by
+    // its path in the mod, or by file name (also other mods' plugins). Returns what's wrong, if anything.
+    std::optional<std::string> ReadMasters(const std::string &file, const std::vector<fs::path> &plugins, infer::Masters &masters)
+    {
+        const auto bytes = tools::ReadFile(fs::u8path(file));
+        if (!bytes) return "cannot read " + file;
+        const json j = json::parse(bytes->begin(), bytes->end(), nullptr, false, true);
+        if (!j.is_object()) return file + " must be a JSON object: {\"<plugin>\": [\"Skyrim.esm\", ...], ...}";
+        std::map<std::string, std::vector<std::string>> listed;
+        for (const auto &[plugin, list] : j.items())
+        {
+            if (!list.is_array() || std::any_of(list.begin(), list.end(), [](const json &m) { return !m.is_string(); }))
+                return file + ": " + plugin + ": must be a list of plugin names";
+            listed[strings::Key(plugin)] = list.get<std::vector<std::string>>();
+        }
+        std::set<std::string> own;
+        for (const auto &p : plugins)
+        {
+            const std::string key = strings::Key(Utf16ToUtf8(tools::FromPath(p))), name = strings::FileName(key);
+            own.insert(key);
+            own.insert(name);
+            if (const auto it = listed.count(key) ? listed.find(key) : listed.find(name); it != listed.end()) masters.own[key] = it->second;
+        }
+        for (const auto &[plugin, list] : listed)
+            if (!own.count(plugin)) masters.other[plugin] = list;
+        return std::nullopt;
+    }
+
+    // Plugins in a Data folder, or one folder deeper (a folder of mods): lower-case name -> file.
+    std::map<std::string, fs::path> PluginsIn(const std::vector<std::string> &folders)
+    {
+        std::map<std::string, fs::path> out;
+        std::error_code ec;
+        const auto scan = [&](const fs::path &folder, bool deeper, auto &&self) -> void {
+            for (auto it = fs::directory_iterator(folder, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+            {
+                std::error_code type;
+                if (it->is_directory(type))
+                {
+                    if (deeper) self(it->path(), false, self);
+                    ec.clear();
+                    continue;
+                }
+                const std::string name = Utf16ToUtf8(tools::FromPath(it->path().filename())), ext = strings::Ext(name);
+                if (ext == "esp" || ext == "esm" || ext == "esl") out.emplace(strings::Lower(name), it->path());
+            }
+        };
+        for (const auto &f : folders) scan(fs::u8path(f), true, scan);
+        return out;
+    }
+
+    std::string QuestionText(const infer::Question &q)
+    {
+        std::string out = q.text + "\n";
+        for (std::size_t i = 0; i < q.choices.size(); ++i)
+        {
+            const bool guess = std::find(q.answer.begin(), q.answer.end(), static_cast<int>(i)) != q.answer.end();
+            out += "    " + std::to_string(i + 1) + ". " + q.choices[i] + (guess ? "   <- guess" : "") + "\n";
+        }
+        return out;
+    }
+
+    std::string Numbers(const std::vector<int> &answer)
+    {
+        std::string out;
+        for (int a : answer) out += (out.empty() ? "" : ",") + std::to_string(a + 1);
+        return out.empty() ? "none" : out;
+    }
+
+    int InferProject(const fs::path &mod, const std::string &name, json p, const fs::path &projectFile, const std::string &kept, InferOptions &options)
+    {
+        // the mod's files and its plugins' masters
+        const auto archive = tools::ModArchive::Open(mod, [](uview) { return false; });
+        const auto files = ModFiles(archive, {});
+        infer::Masters masters;
+        std::vector<std::string> notes;
+        std::vector<fs::path> plugins;
+        for (const auto &f : files)
+            if (const std::string ext = strings::Ext(f.path); (ext == "esp" || ext == "esm" || ext == "esl") && !strings::StartsWith(strings::Key(f.path), "fomod/"))
+                plugins.push_back(fs::u8path(f.path));
+        if (!options.masters.empty())
+        {
+            if (const auto problem = ReadMasters(options.masters, plugins, masters)) return Fail(*problem);
+            std::vector<std::string> unlisted;
+            for (const auto &f : plugins)
+                if (!masters.own.count(strings::Key(Utf16ToUtf8(tools::FromPath(f))))) unlisted.push_back(Display(f));
+            if (!unlisted.empty()) notes.push_back(options.masters + " doesn't list " + strings::List(unlisted) + ", so their masters are unknown");
+        }
+        else if (!plugins.empty())
+        {
+            std::string why;
+            const auto reader = tools::PluginReader::Find(options.skqe, why);
+            if (!reader && !options.skqe.empty()) return Fail(why);
+            if (!reader)
+                notes.push_back("the plugins' masters weren't read, so patches aren't matched to their mods: " + why);
+            else
+            {
+                std::vector<fs::path> full;
+                for (const auto &f : plugins) full.push_back(mod / f);
+                const auto facts = reader->Read(full);
+                std::vector<std::string> unread;
+                for (std::size_t i = 0; i < plugins.size(); ++i)
+                    if (const auto it = facts.find(full[i]); it != facts.end())
+                        masters.own[strings::Key(Utf16ToUtf8(tools::FromPath(plugins[i])))] = it->second.masters;
+                    else
+                        unread.push_back(Display(plugins[i]));
+                if (!unread.empty()) notes.push_back("skqe couldn't read " + strings::List(unread) + ", so their masters are unknown");
+                // the masters' own masters say which ones another already brings along
+                const auto installed = PluginsIn(options.data);
+                std::set<std::string> tried;
+                for (int round = 0; round < 16; ++round)
+                {
+                    std::vector<fs::path> wanted;
+                    std::vector<std::string> names;
+                    for (const auto &m : infer::OutsideMasters(files, masters))
+                        if (tried.insert(m).second)
+                            if (const auto it = installed.find(m); it != installed.end())
+                            {
+                                wanted.push_back(it->second);
+                                names.push_back(m);
+                            }
+                    if (wanted.empty()) break;
+                    const auto found = reader->Read(wanted);
+                    for (std::size_t i = 0; i < wanted.size(); ++i)
+                        if (const auto it = found.find(wanted[i]); it != found.end()) masters.other[names[i]] = it->second.masters;
+                }
+                std::size_t missing = 0;
+                const auto outside = infer::OutsideMasters(files, masters);
+                for (const auto &m : outside) missing += !masters.other.count(m);
+                if (missing && missing == outside.size())
+                    notes.push_back("the guesses about which mods each patch is for get better with the other mods' plugins: pass --data <the game's Data folder>");
+            }
+        }
+
+        auto result = infer::Infer(name, files, masters, options.answers);
+        if (options.ask)
+        {
+            Out("Type the number of your answer (several as 1,3; none for none), or press Enter to keep the guess.\n\n");
+            std::set<std::string> asked;
+            for (bool again = true; again;)
+            {
+                again = false;
+                for (const auto &q : result.questions)
+                {
+                    if (q.answered || asked.count(q.id) || (q.sure && strings::StartsWith(q.id, "when:"))) continue;
+                    asked.insert(q.id);
+                    Out(QuestionText(q));
+                    for (;;)
+                    {
+                        Out("[" + Numbers(q.answer) + "] > ");
+                        std::fflush(stdout);
+                        std::string line;
+                        if (!std::getline(std::cin, line)) return Fail("no more answers; nothing was written");
+                        if (!line.empty() && line.back() == '\r') line.pop_back();
+                        if (line.find_first_not_of(" \t") == std::string::npos) break;
+                        const auto numbers = ParseNumbers(line);
+                        const bool inRange = numbers && std::all_of(numbers->begin(), numbers->end(), [&](int n) { return n < static_cast<int>(q.choices.size()); });
+                        if (inRange && (q.many || numbers->size() == 1))
+                        {
+                            options.answers[q.id] = *numbers;
+                            again = true; // it can change the questions after it
+                            break;
+                        }
+                        Out(q.many ? "Numbers from the list, separated by commas, or none.\n" : "One number from the list.\n");
+                    }
+                    Out("\n");
+                    if (again) break;
+                }
+                if (again) result = infer::Infer(name, files, masters, options.answers);
+            }
+        }
+        for (const auto &[id, _] : options.answers)
+            if (std::none_of(result.questions.begin(), result.questions.end(), [&](const auto &q) { return q.id == id && q.answered; }))
+                notes.push_back("the answer to " + strings::Quote(id) + " wasn't used: there is no such question, or not that choice");
+        notes.insert(notes.end(), result.notes.begin(), result.notes.end());
+
+        for (const char *key : {"requiredFiles", "steps", "conditionalFiles"})
+            if (result.project.contains(key)) p[key] = result.project[key];
+        if (const auto problems = project::Check(p); !problems.empty())
+            throw std::runtime_error("the project it worked out isn't valid (please report this): " + NoteLine(problems[0]));
+        if (!options.dryRun)
+        {
+            std::error_code ec;
+            fs::create_directories(projectFile.parent_path(), ec);
+            WriteBytes(projectFile, p.dump(2) + "\n");
+        }
+
+        if (options.json)
+        {
+            json questions = json::array();
+            for (const auto &q : result.questions)
+            {
+                if (q.sure && !options.all) continue;
+                json answer = json::array();
+                for (int a : q.answer) answer.push_back(a + 1);
+                questions.push_back(json{{"id", q.id}, {"text", q.text}, {"choices", q.choices}, {"many", q.many}, {"answer", answer},
+                                         {"answered", q.answered}, {"sure", q.sure}});
+            }
+            json out{{"written", !options.dryRun}, {"file", Display(projectFile)}, {"notes", notes}, {"questions", questions}};
+            if (options.dryRun) out["project"] = p;
+            Out(out.dump(2) + "\n");
+            return 0;
+        }
+        if (options.dryRun)
+            Out(p.dump(2) + "\n");
+        std::size_t choices = 0, unsure = 0;
+        for (const json &s : p["steps"])
+            for (const json &g : s["groups"]) choices += g["options"].size();
+        std::string text = (options.dryRun ? "dry run, nothing written: " : "wrote " + Display(projectFile) + ": ") + std::to_string(p["steps"].size()) + " page(s), " +
+                           std::to_string(choices) + " option(s), " + std::to_string(p["requiredFiles"].size()) + " item(s) always installed\n" + kept;
+        for (const auto &n : notes) text += "note: " + n + "\n";
+        std::string list;
+        for (const auto &q : result.questions)
+            if (!q.sure || options.all)
+            {
+                ++unsure;
+                list += "  " + q.id + (q.answered ? "   (answered)" : "") + "\n    " + QuestionText(q);
+            }
+        if (unsure)
+            text += "\nconfirm these guesses with the mod's author:\n" + list +
+                    "  To change one, run this again with --force and --answer \"<question>=<numbers>\" for each (\"none\" for none), or edit fomod.json.\n";
+        text += "next: check fomod.json against `fomod-tool help`, then run `fomod-tool build " + Arg(Display(mod)) + "`\n";
+        if (options.dryRun) std::cerr << text;
+        else Out(text);
+        return 0;
+    }
+
     int New(const std::vector<std::string> &args)
     {
         std::string target, name;
         bool force = false;
+        InferOptions infer;
         for (std::size_t i = 0; i < args.size(); ++i)
         {
             if (args[i] == "--force") force = true;
             else if (args[i] == "--name" && i + 1 < args.size()) name = args[++i];
+            else if (args[i] == "--infer") infer.on = true;
+            else if (args[i] == "--ask") infer.on = infer.ask = true;
+            else if (args[i] == "--dry-run") infer.dryRun = true;
+            else if (args[i] == "--json") infer.json = true;
+            else if (args[i] == "--all") infer.all = true;
+            else if (args[i] == "--data" && i + 1 < args.size()) infer.data.push_back(args[++i]);
+            else if (args[i] == "--skqe" && i + 1 < args.size()) infer.skqe = args[++i];
+            else if (args[i] == "--masters" && i + 1 < args.size()) infer.masters = args[++i];
+            else if (args[i] == "--answers" && i + 1 < args.size())
+            {
+                if (const auto problem = ReadAnswers(args[++i], infer.answers)) return Fail(*problem);
+            }
+            else if (args[i] == "--answer" && i + 1 < args.size())
+            {
+                const auto split = args[++i].rfind('=');
+                const auto numbers = split == std::string::npos ? std::nullopt : ParseNumbers(args[i].substr(split + 1));
+                if (!numbers) return Fail("--answer takes <question>=<numbers>, for example \"pages=1,3\" or \"pages=none\", not " + args[i]);
+                infer.answers[args[i].substr(0, split)] = *numbers;
+            }
             else if (target.empty()) target = args[i];
             else return Usage();
         }
         if (target.empty()) return Usage();
+        if (!infer.on && (infer.dryRun || infer.json || infer.all || !infer.data.empty() || !infer.skqe.empty() || !infer.masters.empty() || !infer.answers.empty())) return Usage();
+        if (infer.ask && infer.json) return Usage();
+        if (!infer.masters.empty() && (!infer.skqe.empty() || !infer.data.empty())) return Fail("--masters takes the place of --skqe and --data: use one or the other");
+        for (const auto &d : infer.data)
+            if (std::error_code none; !fs::is_directory(fs::u8path(d), none)) return Fail("--data: " + d + " is not a folder");
         const fs::path mod = fs::u8path(target);
         std::error_code ec;
         if (!fs::is_directory(mod, ec)) return Fail(target + " is not a folder: lay the mod's files out in a folder first");
@@ -355,10 +669,10 @@ namespace
         if (!named) name = Display(FolderOf(mod).filename());
         const fs::path fomodDir = ChildIgnoringCase(mod, u"fomod");
         const fs::path projectFile = fomodDir / "fomod.json";
-        if (!force && fs::exists(projectFile, ec))
+        if (!force && !infer.dryRun && fs::exists(projectFile, ec))
             return Fail(Display(projectFile) + " already exists (--force replaces it)");
         const fs::path config = ChildIgnoringCase(fomodDir, u"ModuleConfig.xml");
-        if (!force && fs::exists(config, ec))
+        if (!force && !infer.dryRun && fs::exists(config, ec))
             return Fail("this mod already has an installer (" + Display(config) + "): run `fomod-tool export-json " + Arg(target) +
                         " --write` to edit it, or use --force to start over");
         json p = project::NewProject(name);
@@ -369,14 +683,16 @@ namespace
             {
                 std::vector<project::Note> notes;
                 json info = project::ImportInfo(ByteToString(*b), notes);
-                for (const auto &n : notes) Out("note: " + NoteLine(n));
+                if (!infer.json)
+                    for (const auto &n : notes) Out("note: " + NoteLine(n));
                 if (!info.is_null())
                 {
                     p["info"] = info;
-                    if (!named && info.contains("name") && !info["name"].get<std::string>().empty()) p["module"]["name"] = info["name"];
+                    if (!named && info.contains("name") && !info["name"].get<std::string>().empty()) p["module"]["name"] = name = info["name"];
                     kept = "kept the contents of " + Display(infoFile) + " in it (build with --force the first time to replace it)\n";
                 }
             }
+        if (infer.on) return InferProject(mod, name, p, projectFile, kept, infer);
         fs::create_directories(fomodDir, ec);
         WriteBytes(projectFile, p.dump(2) + "\n");
         Out("wrote " + Display(projectFile) + "\n" + kept + "next: edit it (`fomod-tool help` describes the format), then run `fomod-tool build " +

@@ -1,0 +1,192 @@
+{
+ "Inn.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "ccBGSSSE001-Fish.esm",
+  "ccQDRSSE001-SurvivalMode.esl",
+  "Unofficial Skyrim Special Edition Patch.esp"
+ ],
+ "Lux.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Lux - Resources.esp"
+ ],
+ "Lux - Resources.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Keep.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Big Towns.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Lanterns.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Bards.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "ccbgssse025-swords.esl": [
+  "Skyrim.esm"
+ ],
+ "Cosy Inn - Lux patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Lux - Resources.esp",
+  "Lux.esp",
+  "Inn.esp"
+ ],
+ "Cosy Inn - Big Towns patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Big Towns.esp",
+  "Inn.esp"
+ ],
+ "Cosy Inn - Lanterns patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Lanterns.esp",
+  "Inn.esp"
+ ],
+ "Cosy Inn - Bards patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Bards.esp",
+  "Inn.esp"
+ ],
+ "Cosy Inn - CC Swords patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "ccbgssse025-swords.esl",
+  "Inn.esp"
+ ],
+ "Old Keep - Lux patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Lux - Resources.esp",
+  "Lux.esp",
+  "Keep.esp"
+ ],
+ "Old Keep - Big Towns patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Big Towns.esp",
+  "Keep.esp"
+ ],
+ "Old Keep - Lanterns patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Lanterns.esp",
+  "Keep.esp"
+ ],
+ "Old Keep - Bards patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Bards.esp",
+  "Keep.esp"
+ ],
+ "Old Keep - CC Swords patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "ccbgssse025-swords.esl",
+  "Keep.esp"
+ ],
+ "Cosy Inn - USSEP patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "ccBGSSSE001-Fish.esm",
+  "ccQDRSSE001-SurvivalMode.esl",
+  "Unofficial Skyrim Special Edition Patch.esp",
+  "Inn.esp"
+ ],
+ "Old Keep - Rugs patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Keep.esp"
+ ],
+ "Cosy Inn - Lux + Lanterns patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Lux.esp",
+  "Lanterns.esp",
+  "Inn.esp",
+  "Cosy Inn - Lux patch.esp",
+  "Cosy Inn - Lanterns patch.esp"
+ ],
+ "Cosy Inn - Lux + Lanterns + Bards patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Lux.esp",
+  "Inn.esp",
+  "Cosy Inn - Lux + Lanterns patch.esp",
+  "Cosy Inn - Bards patch.esp"
+ ]
+}

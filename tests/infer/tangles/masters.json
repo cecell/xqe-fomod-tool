@@ -1,0 +1,172 @@
+{
+ "Tower.esm": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Tower.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm"
+ ],
+ "Tower Addon.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm"
+ ],
+ "Lux.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Rain.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Snow.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Wind.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Fog.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Patches/Tower - Rain (Lux) patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm",
+  "Lux.esp",
+  "Rain.esp"
+ ],
+ "Patches/Tower - Snow (Lux) patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm",
+  "Lux.esp",
+  "Snow.esp"
+ ],
+ "Patches/Tower - Wind (Lux) patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm",
+  "Lux.esp",
+  "Wind.esp"
+ ],
+ "Patches/Tower - Fog (Lux) patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm",
+  "Lux.esp",
+  "Fog.esp"
+ ],
+ "Patches/Tower - Addon Lux patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm",
+  "Tower Addon.esp",
+  "Lux.esp"
+ ],
+ "Patches/Tower - Rain (Lux) patch_2K.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm",
+  "Rain.esp",
+  "Lux.esp"
+ ],
+ "CACO/Glow patch/Tower - Glow CACO.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm",
+  "CACO.esp"
+ ],
+ "WACCF/Glow patch/Tower - Glow WACCF.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower.esm",
+  "WACCF.esp"
+ ],
+ "CACO/More/Tower - Glow CACO Rain patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower - Glow CACO.esp",
+  "Rain.esp"
+ ],
+ "WACCF/More/Tower - Glow WACCF Rain patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Tower - Glow WACCF.esp",
+  "Rain.esp"
+ ],
+ "Patches/Loop A patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Loop B patch.esp"
+ ],
+ "Patches/Loop B patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Loop A patch.esp"
+ ]
+}

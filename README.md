@@ -18,6 +18,7 @@ current Arch); nothing else needs to be installed.
 
 ```
 fomod-tool new <mod folder> [--name <text>] [--force]
+fomod-tool new <mod folder> --infer [--ask] [--answer <question>=<numbers>]... [--data <folder>]...
 fomod-tool export-json <archive|mod folder|ModuleConfig.xml> [--write | --out <file>] [--force]
 fomod-tool build <mod folder|fomod.json> [--mod <folder>] [--dry-run] [--force] [--json] [--all] [--strict]
 fomod-tool check <mod folder|archive|fomod.json> [--json] [--all] [--strict]
