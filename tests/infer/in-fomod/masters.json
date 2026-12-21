@@ -1,0 +1,27 @@
+{
+ "Inn.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm"
+ ],
+ "Inn - Rain patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Inn.esp",
+  "Rain.esp"
+ ],
+ "Inn - Snow patch.esp": [
+  "Skyrim.esm",
+  "Update.esm",
+  "Dawnguard.esm",
+  "HearthFires.esm",
+  "Dragonborn.esm",
+  "Inn.esp",
+  "Snow.esp"
+ ]
+}

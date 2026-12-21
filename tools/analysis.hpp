@@ -24,6 +24,13 @@ namespace fomod::analysis
         std::uint64_t size = 0;
     };
 
+    // A file the game or its tools read, by its extension.
+    bool IsGameFile(const std::string &path);
+
+    // In fomod/, but part of the installer itself (its scripts, texts and pictures) and not of the mod.
+    // Some authors keep the mod's own files in there too: those are installed like any others.
+    bool IsInstallerFile(const std::string &path);
+
     struct Finding
     {
         Severity severity = Severity::Warning;

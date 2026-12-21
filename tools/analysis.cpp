@@ -1036,12 +1036,13 @@ namespace fomod::analysis
                     for (const Mapping &m : u.maps) used.insert(Key(m.source));
                 std::vector<std::string> orphans;
                 std::vector<std::string> junkInstalled, junkPacked;
+                std::vector<std::string> beside; // unused texts and pictures in fomod/: normal, unless game files are with them
                 for (const ModFile &f : m_files)
                 {
                     const std::string key = Key(f.path);
                     if (Junk(key)) (used.count(key) ? junkInstalled : junkPacked).push_back(f.path);
-                    if (used.count(key) || StartsWith(key, "fomod/") || Junk(key)) continue;
-                    orphans.push_back(Slashes(f.path));
+                    if (used.count(key) || Junk(key)) continue;
+                    (IsInstallerFile(key) ? beside : orphans).push_back(Slashes(f.path));
                 }
                 if (!junkInstalled.empty())
                     Add(Severity::Warning, "FOMOD122", "", "", "The mod installs system or backup files: " + List(junkInstalled, 5) + ".");
@@ -1059,15 +1060,16 @@ namespace fomod::analysis
                         d = DirOf(d);
                     }
                 }
-                for (const std::string &o : orphans)
-                {
-                    std::string d = DirOf(o);
-                    while (!d.empty())
+                for (const auto *list : {&orphans, &beside})
+                    for (const std::string &o : *list)
                     {
-                        ++dirs[Lower(d)].second;
-                        d = DirOf(d);
+                        std::string d = DirOf(o);
+                        while (!d.empty())
+                        {
+                            ++dirs[Lower(d)].second;
+                            d = DirOf(d);
+                        }
                     }
-                }
                 // one entry per unused file, or per highest folder whose files are all unused
                 std::map<std::string, std::pair<std::string, bool>> entries; // key -> (shown as, holds game files)
                 for (const std::string &o : orphans)
@@ -1076,12 +1078,12 @@ namespace fomod::analysis
                     while (!d.empty())
                     {
                         const auto &c = dirs[Lower(d)];
-                        if (c.first == c.second) top = d;
+                        if (c.first == c.second && Lower(d) != "fomod") top = d; // fomod/ itself can't be deleted
                         d = DirOf(d);
                     }
                     auto &e = entries[Lower(top.empty() ? o : top)];
                     e.first = top.empty() ? o : top + "/ (" + Files(dirs[Lower(top)].first) + ")";
-                    e.second = e.second || kGameExts.count(Ext(o)) > 0;
+                    e.second = e.second || IsGameFile(o);
                 }
                 std::vector<std::string> game, docs;
                 for (const auto &[key, e] : entries) (e.second ? game : docs).push_back(e.first);
@@ -1155,6 +1157,14 @@ namespace fomod::analysis
                 }
             }
         };
+    }
+
+    bool IsGameFile(const std::string &path) { return kGameExts.count(Ext(path)) != 0; }
+
+    bool IsInstallerFile(const std::string &path)
+    {
+        const std::string key = Key(path);
+        return StartsWith(key, "fomod/") && (!IsGameFile(key) || key == "fomod/fomod.json");
     }
 
     std::vector<Finding> Analyze(const project::json &project, const std::vector<ModFile> &files, const ContentHasher &hasher)

@@ -32,6 +32,7 @@ namespace fomod::infer
             "furniture", "landscape", "lod", "magic", "markers", "plants", "setdressing", "sky", "terrain", "traps", "water", "weapons"};
         const std::set<std::string> kDocs{"txt", "md", "rtf", "pdf", "doc", "docx", "htm", "html", "url", "png", "jpg", "jpeg", "gif", "bmp",
                                           "webp", "bak", "log", "db"};
+        const std::set<std::string> kPictures{"png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "psd", "kra", "xcf", "db"};
         // configuration files other mods read from Data itself ("<plugin or mod>_SWAP.ini")
         const std::vector<std::string> kDataInis{"_swap.ini", "_distr.ini", "_kid.ini", "_flm.ini", "_anio.ini", "_desc.ini", "_srd.ini", "_srd.yaml", "_cont.ini",
                                                 "_enbl.ini", "_skse.ini"};
@@ -224,6 +225,8 @@ namespace fomod::infer
                 ReadTree();
                 ClassifyPlugins();
                 Walk(m_root);
+                TidyFomod();
+                Walk(m_fomod);
                 MergeExtras();
                 FindAlternatives(true);
                 AskAlways();
@@ -241,12 +244,14 @@ namespace fomod::infer
                 for (std::size_t i = 0; i < m_files.size(); ++i)
                 {
                     const std::string key = Key(m_files[i].path);
-                    if (StartsWith(key, "fomod/")) continue;
                     const std::string name = FileName(key);
+                    const bool inFomod = StartsWith(key, "fomod/");
+                    if (inFomod && DirOf(key) == "fomod" && analysis::IsInstallerFile(key)) continue;
                     if (name == "meta.ini" || name == "thumbs.db" || name == "desktop.ini" || name == ".ds_store" || StartsWith(key, ".git/")) continue;
-                    Node *node = &m_root;
+                    Node *node = inFomod ? &m_fomod : &m_root;
                     const std::string path = Slashes(m_files[i].path);
-                    for (std::size_t from = 0, to; (to = path.find('/', from)) != std::string::npos; from = to + 1)
+                    if (inFomod && m_fomod.path.empty()) m_fomod.path = path.substr(0, path.find('/'));
+                    for (std::size_t from = inFomod ? path.find('/') + 1 : 0, to; (to = path.find('/', from)) != std::string::npos; from = to + 1)
                     {
                         const std::string part = path.substr(from, to - from);
                         std::string lower = Lower(part);
@@ -270,6 +275,8 @@ namespace fomod::infer
             const Answers &m_answers;
             Result m_result;
             Node m_root;
+            Node m_fomod; // what is in fomod/ besides the installer: some authors keep every option there
+            bool m_beside = false; // the mod folder holds files of the mod too
             std::set<std::size_t> m_patches;    // plugins that only some users want
             std::set<std::size_t> m_referenced; // plugins another of the mod's plugins has as a master
             std::vector<Piece> m_pieces;
@@ -315,7 +322,7 @@ namespace fomod::infer
                 std::vector<std::size_t> plugins;
                 std::map<std::string, std::vector<std::size_t>> byName;
                 for (std::size_t i = 0; i < m_files.size(); ++i)
-                    if (IsPlugin(PathOf(i)) && !StartsWith(Key(PathOf(i)), "fomod/"))
+                    if (IsPlugin(PathOf(i)))
                     {
                         plugins.push_back(i);
                         byName[Lower(FileName(Slashes(PathOf(i))))].push_back(i);
@@ -419,6 +426,44 @@ namespace fomod::infer
                 return std::all_of(n.dirs.begin(), n.dirs.end(), [&](const auto &d) { return OnlyDocs(d.second); });
             }
 
+            // The mod folder and fomod/ hold more than what is installed, so neither can be a folder item.
+            bool IsTop(const Node &n) const { return &n == &m_root || &n == &m_fomod; }
+            bool IsTop(const Piece &p) const { return p.id.empty() || p.id == m_fomod.path; }
+
+            // What lies there without a folder of its own is the mod itself, unless fomod/ only adds to it.
+            bool IsMain(const Node &n) const { return &n == &m_root || (&n == &m_fomod && !m_beside); }
+
+            // A path without the "fomod/" it starts with, which says nothing about what it is.
+            std::string OutsideFomod(const std::string &path) const
+            {
+                if (m_fomod.path.empty()) return path;
+                if (path == m_fomod.path) return "";
+                return StartsWith(path, m_fomod.path + "/") ? path.substr(m_fomod.path.size() + 1) : path;
+            }
+
+            // Leaves only the mod's own files in fomod/: not the installer's pictures and what they were made from.
+            void TidyFomod()
+            {
+                const std::function<bool(const Node &)> pictures = [&](const Node &d) {
+                    return std::all_of(d.files.begin(), d.files.end(), [&](std::size_t f) { return kPictures.count(Ext(PathOf(f))) != 0; }) &&
+                           std::all_of(d.dirs.begin(), d.dirs.end(), [&](const auto &x) { return pictures(x.second); });
+                };
+                const std::function<bool(const Node &)> game = [&](const Node &d) {
+                    return std::any_of(d.files.begin(), d.files.end(), [&](std::size_t f) { return analysis::IsGameFile(PathOf(f)); }) ||
+                           std::any_of(d.dirs.begin(), d.dirs.end(), [&](const auto &x) { return kDataDirs.count(x.first) != 0 || game(x.second); });
+                };
+                // with the mod's files in the mod folder, "fomod/textures" is no second Data folder: it holds
+                // textures to choose from, under names of their own
+                m_beside = HoldsDataRoot(m_root);
+                for (auto it = m_fomod.dirs.begin(); it != m_fomod.dirs.end();)
+                {
+                    const bool data = kDataDirs.count(it->first) != 0;
+                    const bool drop = pictures(it->second) || !(data || game(it->second));
+                    if (!drop && data && m_beside) m_unplaced.push_back(it->second.path + "/");
+                    it = drop || (data && m_beside) ? m_fomod.dirs.erase(it) : std::next(it);
+                }
+            }
+
             void AllFiles(const Node &n, std::vector<std::size_t> &out) const
             {
                 out.insert(out.end(), n.files.begin(), n.files.end());
@@ -472,6 +517,7 @@ namespace fomod::infer
                 p.id = path;
                 std::string folder = path;
                 if (Lower(FileName(folder)) == "data" && !DirOf(folder).empty()) folder = DirOf(folder);
+                folder = OutsideFomod(folder);
                 p.title = IsPlugin(path) ? Stem(path) : WithoutNumber(FileName(folder));
                 p.parent = Lower(DirOf(folder));
                 return p;
@@ -495,13 +541,13 @@ namespace fomod::infer
                     {
                         Piece p = NewPiece(n.path);
                         // the mod folder itself can't be a folder item
-                        if (!n.path.empty()) p.items.push_back(FolderItem(n.path, into));
+                        if (!IsTop(n)) p.items.push_back(FolderItem(n.path, into));
                         else
-                            for (const auto &[_, d] : n.dirs) p.items.push_back(FolderItem(d.path, into + "/" + d.path));
+                            for (const auto &[_, d] : n.dirs) p.items.push_back(FolderItem(d.path, into + "/" + FileName(d.path)));
                         std::vector<std::size_t> all;
                         AllFiles(n, all);
                         for (std::size_t f : all) p.installs[into + "/" + Lower(Below(Slashes(PathOf(f)), n.path))] = f;
-                        p.kind = SaysPatch(FileName(p.parent)) ? Piece::Kind::Patch : n.path.empty() || IsCore(p) ? Piece::Kind::Always : Piece::Kind::Option;
+                        p.kind = SaysPatch(FileName(p.parent)) ? Piece::Kind::Patch : IsMain(n) || IsCore(p) ? Piece::Kind::Always : Piece::Kind::Option;
                         m_pieces.push_back(std::move(p));
                         return;
                     }
@@ -517,14 +563,14 @@ namespace fomod::infer
                 for (const auto &[name, d] : n.dirs)
                     if (!kDataDirs.count(name) && HoldsDataRoot(d)) inner.push_back(&d);
                     else if (kDataDirs.count(name)) content.push_back(&d);
-                    else if (OnlyDocs(d) && n.path.empty()) continue; // screenshots and the like
-                    else if (n.path.empty()) m_unplaced.push_back(d.path + "/");
+                    else if (OnlyDocs(d) && IsTop(n)) continue; // screenshots and the like
+                    else if (IsTop(n)) m_unplaced.push_back(d.path + "/");
                     else content.push_back(&d);
 
                 std::vector<std::size_t> patches, files;
                 for (std::size_t f : n.files)
                     if (m_patches.count(f)) patches.push_back(f);
-                    else if (!n.path.empty() || !kDocs.count(Ext(PathOf(f)))) files.push_back(f);
+                    else if (!IsTop(n) || !kDocs.count(Ext(PathOf(f)))) files.push_back(f);
                 std::size_t plugins = 0;
                 for (std::size_t f : n.files) plugins += IsPlugin(PathOf(f));
                 const auto together = AskTogether(n, files);
@@ -535,7 +581,7 @@ namespace fomod::infer
                     std::copy_if(files.begin(), files.end(), std::back_inserter(patches), isMain);
                     files.erase(std::remove_if(files.begin(), files.end(), isMain), files.end());
                 }
-                const bool whole = patches.empty() || (plugins == 1 && !n.path.empty());
+                const bool whole = patches.empty() || (plugins == 1 && !IsTop(n));
                 if (whole)
                 {
                     files.insert(files.end(), patches.begin(), patches.end());
@@ -580,7 +626,7 @@ namespace fomod::infer
 
                 // everything else here is one piece
                 Piece p = NewPiece(n.path);
-                const bool asFolder = !n.path.empty() && patches.empty() && inner.empty() && files.size() == n.files.size();
+                const bool asFolder = !IsTop(n) && patches.empty() && inner.empty() && files.size() == n.files.size();
                 if (asFolder) p.items.push_back(FolderItem(n.path, ""));
                 for (std::size_t f : files)
                 {
@@ -604,8 +650,9 @@ namespace fomod::infer
                 }
                 if (!p.installs.empty())
                 {
+                    if (p.title.empty()) p.title = p.plugins.empty() ? "Main files" : Stem(Slashes(PathOf(p.plugins[0])));
                     const bool patch = std::any_of(p.plugins.begin(), p.plugins.end(), [&](std::size_t f) { return m_patches.count(f) != 0; });
-                    p.kind = patch || SaysPatch(FileName(p.parent)) ? Piece::Kind::Patch : n.path.empty() || IsCore(p) ? Piece::Kind::Always : Piece::Kind::Option;
+                    p.kind = patch || SaysPatch(FileName(p.parent)) ? Piece::Kind::Patch : IsMain(n) || IsCore(p) ? Piece::Kind::Always : Piece::Kind::Option;
                     m_pieces.push_back(std::move(p));
                 }
                 for (const Node *d : inner) Walk(*d);
@@ -725,7 +772,7 @@ namespace fomod::infer
                     const Piece &x = m_pieces[pair.first], &y = m_pieces[pair.second];
                     // an option may replace main files; two sets of main files ("Main SE", "Main LE") are versions
                     const bool always = x.kind == Piece::Kind::Always || y.kind == Piece::Kind::Always;
-                    const bool main = first && x.kind == Piece::Kind::Always && y.kind == Piece::Kind::Always && !x.id.empty() && !y.id.empty();
+                    const bool main = first && x.kind == Piece::Kind::Always && y.kind == Piece::Kind::Always && !IsTop(x) && !IsTop(y);
                     if (!main && always) continue;
                     if ((x.kind == Piece::Kind::Patch) != (y.kind == Piece::Kind::Patch)) continue;
                     if (o.plugin || o.files * (main ? 2 : 3) >= std::min(x.installs.size(), y.installs.size())) set[find(pair.first)] = find(pair.second);
@@ -770,7 +817,7 @@ namespace fomod::infer
                     m_pieces[pieces[0]].kind = Piece::Kind::Always;
                     any = true;
                 }
-                if (pieces.size() == 1 && any && (m_pieces.size() == 1 || m_pieces[pieces[0]].id.empty())) return; // nothing to choose from
+                if (pieces.size() == 1 && any && (m_pieces.size() == 1 || IsTop(m_pieces[pieces[0]]))) return; // nothing to choose from
                 Question q;
                 q.id = "always";
                 q.text = "Which of these are always installed? The others become choices.";
@@ -779,7 +826,7 @@ namespace fomod::infer
                 for (std::size_t k = 0; k < pieces.size(); ++k)
                 {
                     const Piece &p = m_pieces[pieces[k]];
-                    q.choices.push_back((p.id.empty() ? std::string("the files directly in the mod folder") : p.id) + " (" + Files(p.installs.size()) + ")");
+                    q.choices.push_back((p.id.empty() ? std::string("the files directly in the mod folder") : IsTop(p) ? "the files directly in " + p.id : p.id) + " (" + Files(p.installs.size()) + ")");
                     if (p.kind == Piece::Kind::Always) q.answer.push_back(static_cast<int>(k));
                 }
                 const auto answer = Ask(std::move(q));
@@ -911,7 +958,10 @@ namespace fomod::infer
             {
                 std::map<std::string, std::vector<std::size_t>> buckets;
                 for (std::size_t i : pieces)
-                    if (const auto p = m_pieces[i].id.find('/'); p != std::string::npos) buckets[m_pieces[i].id.substr(0, p)].push_back(i);
+                {
+                    const std::string id = OutsideFomod(m_pieces[i].id);
+                    if (const auto p = id.find('/'); p != std::string::npos) buckets[id.substr(0, p)].push_back(i);
+                }
                 std::vector<Target> out;
                 for (const auto &[folder, members] : buckets)
                 {

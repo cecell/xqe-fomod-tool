@@ -161,7 +161,7 @@ tests/projects/problems/fomod/fomod.json /steps/4/groups/0/options/0/files/0: wa
 tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/3: warning FOMOD116: The same folder is written with different capitals: "Textures" (page "Extras" > group "Extras" > option "Capitals"), "textures" (page "Textures" > group "Resolution" > option "2K"). Windows treats them as one, but on Linux and Steam Deck they become separate folders.
 tests/projects/problems/fomod/fomod.json /requiredFiles/0: warning FOMOD115: required files: It installs "Other - Textures.bsa", but no plugin named "Other.esp/.esm/.esl": the game loads an archive only with a plugin of the same name ("Other - Textures" counts too).
 tests/projects/problems/fomod/fomod.json: note FOMOD122: The mod holds system or backup files (not installed): Thumbs.db.
-tests/projects/problems/fomod/fomod.json: warning FOMOD101: No option or rule installs these game files: Unused/ (1 file). Add them to an option, or delete them from the mod.
+tests/projects/problems/fomod/fomod.json: warning FOMOD101: No option or rule installs these game files: fomod/Forgotten/ (2 files), Unused/ (1 file). Add them to an option, or delete them from the mod.
 tests/projects/problems/fomod/fomod.json: note FOMOD101: Not installed (fine for readmes and screenshots): Notes/ (1 file).
 tests/projects/problems/fomod/fomod.json /steps/0/groups/0/options/0/image: warning FOMOD123: "fomod/images/pic.dds" isn't a PNG, JPEG, GIF or BMP image, which is all mod managers reliably show.
 tests/projects/problems/fomod/fomod.json /info: note FOMOD127: The info has no author, version: mod managers show these from info.xml.
@@ -190,6 +190,6 @@ tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/2: warning FO
 tests/projects/problems/fomod/fomod.json /steps/4/groups/0/options/0/files/0: warning FOMOD112: page "Afterwards" > group "Late" > option "Sets late": It installs files where the game won't look for them: meshes/b.dds (1 file) belong in textures/. Check the item's "destination": a folder's contents go into its destination.
 tests/projects/problems/fomod/fomod.json /steps/3/groups/0/options/3: warning FOMOD116: The same folder is written with different capitals: "Textures" (page "Extras" > group "Extras" > option "Capitals"), "textures" (page "Textures" > group "Resolution" > option "2K"). Windows treats them as one, but on Linux and Steam Deck they become separate folders.
 tests/projects/problems/fomod/fomod.json /requiredFiles/0: warning FOMOD115: required files: It installs "Other - Textures.bsa", but no plugin named "Other.esp/.esm/.esl": the game loads an archive only with a plugin of the same name ("Other - Textures" counts too).
-tests/projects/problems/fomod/fomod.json: warning FOMOD101: No option or rule installs these game files: Unused/ (1 file). Add them to an option, or delete them from the mod.
+tests/projects/problems/fomod/fomod.json: warning FOMOD101: No option or rule installs these game files: fomod/Forgotten/ (2 files), Unused/ (1 file). Add them to an option, or delete them from the mod.
 tests/projects/problems/fomod/fomod.json /steps/0/groups/0/options/0/image: warning FOMOD123: "fomod/images/pic.dds" isn't a PNG, JPEG, GIF or BMP image, which is all mod managers reliably show.
 2 error(s), 20 warning(s), 20 note(s) not shown (--all shows them)
